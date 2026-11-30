@@ -1,7 +1,7 @@
 name: Daily FB/IG Post
 on:
   schedule:
-    - cron: '0 3,15 * * *'   # দিনে দুইবার, বাংলাদেশ সকাল ৯টা ও রাত ৯টা
+    - cron: '0 2,6,12,15 * * *'   # দিনে চারবার, বাংলাদেশ সকাল ৮টা, দুপুর ১২টা, সন্ধ্যা ৬টা ও রাত ৯টা
   workflow_dispatch:
     inputs:
       dry_run:
@@ -34,8 +34,6 @@ jobs:
           IG_ACCOUNT_ID: ${{ secrets.IG_ACCOUNT_ID }}
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       - name: Dry run preview image
         if: ${{ inputs.dry_run }}
         uses: actions/upload-artifact@v4
