@@ -261,20 +261,51 @@ async function postFacebookReel(file, description) {
   return graph(`${FB_ID}/video_reels`, { upload_phase: 'finish', video_id: st.video_id, video_state: 'PUBLISHED', description });
 }
 
+// ── dry-run: সাইটের feed থেকে র‍্যান্ডম ৮টি বই (কভার ডাউনলোড হওয়া বই নিয়ে) ──
+const FEED_URL = process.env.BOOKS_FEED_URL || 'https://pathokghar.com/feed/books.xml';
+const unescapeXml = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+const xtag = (b, n) => { const m = b.match(new RegExp(`<${n}>([\\s\\S]*?)</${n}>`)); return m ? unescapeXml(m[1].trim()) : ''; };
+function parseFeed(xml) {
+  return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map((m) => {
+    const b = m[1], enc = b.match(/<enclosure\s+url="([^"]+)"/);
+    return { title: xtag(b, 'title'), link: xtag(b, 'link'), desc: xtag(b, 'description').replace(/\s+/g, ' ').trim(), cover: enc ? unescapeXml(enc[1]) : '' };
+  }).filter((x) => x.title && x.cover && x.desc);
+}
+async function randomBooks(n, hist) {
+  let pool = [];
+  try {
+    const r = await fetch(FEED_URL, { headers: { 'User-Agent': 'pathokghar-post-bot/1.0' } });
+    if (r.ok) pool = parseFeed(await r.text());
+    else console.log(`⚠ feed HTTP ${r.status}`);
+  } catch (e) { console.log('⚠ feed আনা যায়নি:', e.message); }
+  if (pool.length < n) pool = pool.concat(hist.filter((h) => h.cover && h.desc && !pool.some((p) => p.link === h.link)));
+  pool.sort(() => Math.random() - 0.5);
+  const out = [];
+  for (const b of pool) { // কভার ডাউনলোড না হলে পরেরটা
+    if (out.length >= n) break;
+    const buf = await fetchCover(b.cover);
+    if (buf) out.push({ ...b, coverBuf: buf, reeled: false });
+  }
+  console.log(`dry-run: ${pool.length}টি বই থেকে র‍্যান্ডম ${out.length}টি নেওয়া হলো`);
+  return out;
+}
+
 // ── main ──
 if (!DRY_RUN && !IG_ID && !FB_ID) throw new Error('IG_ACCOUNT_ID বা FB_PAGE_ID কিছুই সেট নেই');
 if (!DRY_RUN && !TOKEN) throw new Error('FB_PAGE_TOKEN সেট নেই');
 
 const history = readJson(HISTORY_FILE, []);
-let pending = history.filter((h) => !h.reeled && fs.existsSync(h.img));
-let recent = true;
-if (pending.length < NEED) {
-  if (DRY_RUN && pending.length < 3 && fs.existsSync('images')) { // dry-run: ইতিহাস না থাকলে images/ থেকে নমুনা
-    const files = fs.readdirSync('images').filter((f) => /\.jpg$/.test(f) && f !== 'preview.jpg').sort().slice(-MAX_SLIDES);
-    pending = files.map((f) => ({ title: `(নমুনা) ${f}`, img: path.join('images', f), reeled: false }));
-    recent = false;
-    console.log('dry-run: history খালি, images/ থেকে নমুনা নেওয়া হলো');
-  } else if (!DRY_RUN || pending.length < 3) {
+let pending, recent = true;
+if (DRY_RUN) { // dry-run: ইতিহাস যাই থাকুক, র‍্যান্ডম ৮টি বই থেকে
+  pending = await randomBooks(MAX_SLIDES, history);
+  if (!pending.length && fs.existsSync('images')) { // শেষ ভরসা: images/ থেকে নমুনা (পুরনো লেআউট)
+    pending = fs.readdirSync('images').filter((f) => /\.jpg$/.test(f) && f !== 'preview.jpg').sort().slice(-MAX_SLIDES)
+      .map((f) => ({ title: `(নমুনা) ${f}`, img: path.join('images', f), reeled: false }));
+    console.log('dry-run: feed/history থেকে কিছু মেলেনি, images/ থেকে নমুনা নেওয়া হলো');
+  }
+} else {
+  pending = history.filter((h) => !h.reeled && fs.existsSync(h.img));
+  if (pending.length < NEED) {
     console.log(`reel হবে না: নতুন ছবি ${pending.length}টি, দরকার ${NEED}টি। (FORCE=1 দিলে ${3}টি হলেই হয়)`);
     process.exit(0);
   }
@@ -293,8 +324,8 @@ fs.mkdirSync(WORK, { recursive: true });
 const frames = [], durs = [];
 for (let i = 0; i < items.length; i++) {
   const nn = String(i + 1).padStart(2, '0'), it = items[i];
-  const why = !it.cover ? 'history.json-এ cover নেই' : !it.desc ? 'history.json-এ desc নেই' : '';
-  const coverBuf = !why ? await fetchCover(it.cover) : null;
+  const why = it.coverBuf ? '' : !it.cover ? 'history.json-এ cover নেই' : !it.desc ? 'history.json-এ desc নেই' : '';
+  const coverBuf = it.coverBuf || (!why ? await fetchCover(it.cover) : null);
   console.log(`স্লাইড ${nn}: ${coverBuf ? 'নতুন লেআউট ✓' : 'পুরনো লেআউট (' + (why || 'কভার ডাউনলোড হয়নি') + ')'} — ${it.title}`);
   if (coverBuf) { // নতুন লেআউট: আসল কভার + live-typing description + footer
     frames.push({ list: await typingSlide(coverBuf, it.desc, `${WORK}/${nn}-type`, SLIDE_SEC + 0.5) });
