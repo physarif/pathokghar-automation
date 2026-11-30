@@ -20,6 +20,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
+      - name: বাংলা ফন্ট (ছবির লেখার জন্য)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-core && fc-cache -f
       - run: npm i sharp
       - run: node post.mjs
         env:
