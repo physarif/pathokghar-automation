@@ -191,6 +191,20 @@ async function buildImage(url, linkText, descText) {
   return sharp(bg).composite(layers).jpeg({ quality: 90 }).toBuffer();
 }
 
+// "বইয়ের নাম – লেখক" থেকে হ্যাশট্যাগ (স্পেস → _, চিহ্ন বাদ, বন্ধনীর অংশ বাদ)
+const tagify = (s) => s.replace(/[^\p{L}\p{M}\p{N}\u200c\u200d\s]/gu, ' ').trim().split(/\s+/).filter(Boolean).join('_');
+function bookTags(title) {
+  const i = title.lastIndexOf(' – ');
+  if (i <= 0) return []; // ' – ' না থাকলে কোনো ট্যাগ নয়
+  const name = title.slice(0, i);
+  const author = title.slice(i + 3);
+  const a = tagify(author), b = tagify(name.replace(/\([^)]*\)/g, ''));
+  const tags = [];
+  if (a && Array.from(a).length <= 30) tags.push('#' + a);
+  if (b && Array.from(b).length <= 25) tags.push('#' + b);
+  return tags;
+}
+
 // ── অবস্থা (কোন বই কোথায় পোস্ট হয়েছে) ──
 function loadState() {
   let s = {};
@@ -251,8 +265,9 @@ const partial = pending.find((b) => state.ig.includes(b.link) || state.fb.includ
 const book = partial || (state.random ? pending[Math.floor(Math.random() * pending.length)] : pending[0]);
 
 const desc = clip(book.desc.replace(/\s+/g, ' ').trim(), 500);
-const igCaption = [book.title, desc, book.link, HASHTAG].filter(Boolean).join('\n\n');
-const fbMessage = [book.title, desc, book.link, HASHTAG].filter(Boolean).join('\n\n');
+const hashtags = [HASHTAG, ...bookTags(book.title)].join(' ');
+const igCaption = [book.title, desc, book.link, hashtags].filter(Boolean).join('\n\n');
+const fbMessage = [book.title, desc, book.link, hashtags].filter(Boolean).join('\n\n');
 const shortLink = book.link.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
 const image = await buildImage(book.image, shortLink, desc);
 
