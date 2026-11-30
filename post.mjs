@@ -287,6 +287,7 @@ async function waitPublic(url) {
 if (!DRY_RUN && !IG_ID && !FB_ID && !TG) throw new Error('IG_ACCOUNT_ID, FB_PAGE_ID বা Telegram কিছুই সেট নেই');
 if (!DRY_RUN && (IG_ID || FB_ID) && !TOKEN) throw new Error('FB_PAGE_TOKEN সেট নেই');
 
+console.log(`প্ল্যাটফর্ম: Instagram ${IG_ID ? 'চালু' : 'বন্ধ'}, Facebook ${FB_ID ? 'চালু' : 'বন্ধ'}, Telegram ${TG ? 'চালু' : 'বন্ধ (TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID সেট নেই)'}`);
 const res = await fetch(FEED_URL, { headers: UA });
 if (!res.ok) throw new Error(`feed পড়া যায়নি: HTTP ${res.status}`);
 const books = parseFeed(await res.text()).reverse(); // feed-এর শেষ (পুরনো বই) থেকে শুরু
