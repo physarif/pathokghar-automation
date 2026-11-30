@@ -1,0 +1,47 @@
+name: Reel (every 2 days)
+on:
+  schedule:
+    - cron: '30 15 * * *'   # প্রতিদিন বাংলাদেশ রাত ৯:৩০ (৯টার ছবির পোস্টের পরে); ৮টি নতুন ছবি জমলে তবেই reel হয়, অর্থাৎ ২ দিন পর পর
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run (শুধু ভিডিও ও ক্যাপশন বানায়, পোস্ট করে না)'
+        type: boolean
+        default: true
+      force:
+        description: 'ছবি ৮টির কম (৩টি পর্যন্ত) হলেও reel বানান'
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency:
+  group: daily-book-post     # ছবির পোস্টের সাথে একই গ্রুপ, যাতে একসাথে push-এ সংঘর্ষ না হয়
+  cancel-in-progress: false
+jobs:
+  reel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Install fonts (Bengali)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-noto-core fonts-dejavu-core
+          fc-cache -f
+          fc-list :lang=bn | head -3
+          ffmpeg -version | head -1
+      - run: npm i sharp
+      - run: node reel.mjs
+        env:
+          DRY_RUN: ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && '1' || '0' }}
+          FORCE: ${{ (github.event_name == 'workflow_dispatch' && inputs.force) && '1' || '0' }}
+          IG_ACCOUNT_ID: ${{ secrets.IG_ACCOUNT_ID }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+      - name: Dry run preview video
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: reel-preview
+          path: reel-preview.mp4
