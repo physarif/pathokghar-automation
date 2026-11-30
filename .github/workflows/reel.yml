@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: 'Dry run (শুধু ভিডিও ও ক্যাপশন বানায়, পোস্ট করে না)'
+        description: 'Dry run (ভিডিও ও ক্যাপশন বানায় ও video/ ফোল্ডারে save করে, পোস্ট করে না)'
         type: boolean
         default: true
       force:
@@ -39,9 +39,3 @@ jobs:
           IG_ACCOUNT_ID: ${{ secrets.IG_ACCOUNT_ID }}
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
-      - name: Dry run preview video
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: reel-preview
-          path: reel-preview.mp4
