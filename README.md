@@ -1,1 +1,0 @@
-# pathokghar-ig
