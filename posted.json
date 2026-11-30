@@ -1,10 +1,13 @@
 {
   "ig": [
     "https://pathokghar.com/book/prothom-chumbon",
-    "https://pathokghar.com/book/aaelita"
+    "https://pathokghar.com/book/aaelita",
+    "https://pathokghar.com/book/hyaro-glifer-deshe"
   ],
   "fb": [
     "https://pathokghar.com/book/prothom-chumbon",
-    "https://pathokghar.com/book/aaelita"
-  ]
+    "https://pathokghar.com/book/aaelita",
+    "https://pathokghar.com/book/hyaro-glifer-deshe"
+  ],
+  "random": false
 }
