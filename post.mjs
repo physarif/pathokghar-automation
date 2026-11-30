@@ -20,6 +20,7 @@ const W = 1080, H = 1350;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sh = (cmd) => execSync(cmd, { stdio: 'inherit' });
+const hasStaged = () => { try { execSync('git diff --cached --quiet'); return false; } catch { return true; } };
 
 // ── feed পার্স ──
 const unescapeXml = (s) =>
@@ -246,9 +247,15 @@ const shortLink = book.link.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '
 const image = await buildImage(book.image, shortLink, desc);
 
 if (DRY_RUN) {
-  fs.writeFileSync('preview.jpg', image);
+  fs.writeFileSync('preview.jpg', image); // workflow-এর Artifacts-এর জন্য
+  fs.mkdirSync('images', { recursive: true });
+  fs.writeFileSync('images/preview.jpg', image); // repo-তেও থাকবে (প্রতিবার dry run-এ বদলাবে)
   console.log('--- Instagram ক্যাপশন ---\n' + igCaption + '\n\n--- Facebook পোস্ট ---\n' + fbMessage);
-  console.log('\npreview.jpg তৈরি হয়েছে (পোস্ট বা commit হয়নি)');
+  sh('git config user.name "github-actions"');
+  sh('git config user.email "actions@github.com"');
+  sh('git add images/preview.jpg');
+  if (hasStaged()) { sh('git commit -m "preview image (dry run)"'); sh('git push'); }
+  console.log('\nimages/preview.jpg repo-তে save হয়েছে (পোস্ট হয়নি, posted.json বদলায়নি)');
   process.exit(0);
 }
 
@@ -256,7 +263,6 @@ if (DRY_RUN) {
 const hash = crypto.createHash('sha1').update(book.link).digest('hex').slice(0, 10);
 const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
 const imgPath = `images/${hash}-${stamp}.jpg`;
-const hasStaged = () => { try { execSync('git diff --cached --quiet'); return false; } catch { return true; } };
 fs.mkdirSync('images', { recursive: true });
 fs.writeFileSync(imgPath, image);
 sh('git config user.name "github-actions"');
