@@ -293,11 +293,12 @@ fs.mkdirSync(WORK, { recursive: true });
 const frames = [], durs = [];
 for (let i = 0; i < items.length; i++) {
   const nn = String(i + 1).padStart(2, '0'), it = items[i];
-  const coverBuf = it.cover && it.desc ? await fetchCover(it.cover) : null;
+  const why = !it.cover ? 'history.json-এ cover নেই' : !it.desc ? 'history.json-এ desc নেই' : '';
+  const coverBuf = !why ? await fetchCover(it.cover) : null;
+  console.log(`স্লাইড ${nn}: ${coverBuf ? 'নতুন লেআউট ✓' : 'পুরনো লেআউট (' + (why || 'কভার ডাউনলোড হয়নি') + ')'} — ${it.title}`);
   if (coverBuf) { // নতুন লেআউট: আসল কভার + live-typing description + footer
     frames.push({ list: await typingSlide(coverBuf, it.desc, `${WORK}/${nn}-type`, SLIDE_SEC + 0.5) });
   } else { // fallback: পুরনো ছবি-স্লাইড
-    if (it.cover) console.log(`⚠ কভার/description পাওয়া যায়নি, পুরনো স্লাইড: ${it.title}`);
     const f = `${WORK}/${nn}-slide.jpg`;
     fs.writeFileSync(f, await slideFrame(it.img)); frames.push(f);
   }
