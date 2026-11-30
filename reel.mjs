@@ -17,10 +17,11 @@ const FORCE = process.env.FORCE === '1';
 const REPO = process.env.GITHUB_REPOSITORY;
 const BRANCH = process.env.GITHUB_REF_NAME || 'main';
 const MAX_SLIDES = 8, NEED = FORCE ? 3 : 8;
-const W = 1080, H = 1920, IMG_W = 1080, IMG_H = 1350, IMG_Y = 240; // ছবি ওপর থেকে ২৪০px-এ (IG-র নিচের UI-এর জন্য নিচে বেশি জায়গা)
-const SLIDE_SEC = 2.8, INTRO_SEC = 1.9, OUTRO_SEC = 2.2, FADE = 0.35, FPS = 30;
+const W = 1080, H = 1920, IMG_W = 1080, IMG_H = 1350, IMG_Y = 380, IMG_PAD = 20, COUNTER_Y = 270; // ছবি প্রায় পুরো চওড়া (১০৪০px), ওপর থেকে ৩৮০px-এ নিচের দিকে; counter ছবির ঠিক ওপরে
+const SLIDE_SEC = 8, INTRO_SEC = 1.9, OUTRO_SEC = 2.2, FADE = 0.35, FPS = 30;
 const HISTORY_FILE = 'history.json', STATE_FILE = 'reel-state.json';
 const WORK = process.env.REEL_WORK || 'reel-work';
+const VID_DIR = 'video'; // তৈরি ভিডিও এখানে save হয় (dry run-এও)
 
 const F_REG = 'Noto Sans Bengali', F_BOLD = 'Noto Sans Bengali Bold', F_LATIN = 'DejaVu Sans';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -76,19 +77,19 @@ const centered = (t, top) => ({ input: t.input, left: Math.round((W - t.w) / 2),
 async function slideFrame(imgPath, idx, total) {
   const src = fs.readFileSync(imgPath);
   const bg = await sharp(src).resize(W, H, { fit: 'cover' }).blur(38).modulate({ brightness: 0.5, saturation: 1.15 }).toBuffer();
-  const fg = await sharp(src).resize(IMG_W - 80, null, { fit: 'inside' }).ensureAlpha().toBuffer({ resolveWithObject: true });
+  const fg = await sharp(src).resize(IMG_W - IMG_PAD * 2, H - IMG_Y - 200, { fit: 'inside' }).ensureAlpha().toBuffer({ resolveWithObject: true });
   const cw = fg.info.width, ch = fg.info.height;
   const rounded = await sharp(fg.data).composite([{ input: Buffer.from(`<svg width="${cw}" height="${ch}"><rect width="${cw}" height="${ch}" rx="36" fill="#fff"/></svg>`), blend: 'dest-in' }]).png().toBuffer();
-  const PAD = 40; // শ্যাডোর ক্যানভাস (cw + ২×PAD ≤ W থাকতে হবে)
+  const PAD = IMG_PAD; // শ্যাডোর ক্যানভাস (cw + ২×PAD ≤ W থাকতে হবে)
   const shadow = await sharp({ create: { width: cw + PAD * 2, height: ch + PAD * 2, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
     .composite([{ input: Buffer.from(`<svg width="${cw}" height="${ch}"><rect width="${cw}" height="${ch}" rx="36" fill="rgba(0,0,0,0.55)"/></svg>`), left: PAD, top: PAD }]).png().toBuffer()
-    .then((b) => sharp(b).blur(20).png().toBuffer());
+    .then((b) => sharp(b).blur(14).png().toBuffer());
   const left = Math.round((W - cw) / 2), top = IMG_Y;
   const counter = await T(`${bn(idx)} / ${bn(total)}`, { font: `${F_BOLD} 40`, color: '#ffffff', width: 400, align: 'centre' });
   return sharp(bg).composite([
     { input: shadow, left: left - PAD, top: top - PAD + 14 },
     { input: rounded, left, top },
-    centered(counter, 150),
+    centered(counter, COUNTER_Y),
   ]).jpeg({ quality: 92 }).toBuffer();
 }
 
@@ -228,20 +229,26 @@ for (let i = 0; i < items.length; i++) {
 }
 const fz = `${WORK}/99-outro.jpg`; fs.writeFileSync(fz, await outroFrame()); frames.push(fz); durs.push(OUTRO_SEC);
 
-const out = DRY_RUN ? 'reel-preview.mp4' : `${WORK}/reel.mp4`;
+const out = `${WORK}/reel.mp4`;
 const secs = renderVideo(frames, durs, track && track.file, out);
 const { caption, titleIdx } = buildCaption(items, track, st);
 console.log(`reel: ${items.length}টি স্লাইড, ${secs.toFixed(1)} সেকেন্ড, মিউজিক: ${track ? track.title : 'নেই'}, ${(fs.statSync(out).size / 1048576).toFixed(1)}MB`);
 console.log('\n--- ক্যাপশন ---\n' + caption);
 
-if (DRY_RUN) { console.log('\nreel-preview.mp4 তৈরি (পোস্ট হয়নি, কিছু বদলায়নি)'); process.exit(0); }
-
-// ভিডিও repo-তে রেখে commit → পাবলিক raw URL (Instagram-এর video_url-এর জন্য); পোস্টের পর পুরনো ভিডিও মুছে ফেলা হবে
-const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
-const vidPath = `reels/reel-${stamp}.mp4`;
-fs.mkdirSync('reels', { recursive: true });
-fs.copyFileSync(out, vidPath);
+// ভিডিও repo-র video/ ফোল্ডারে commit → Instagram-এর পাবলিক raw URL-এর জন্যও লাগে। dry run-এ একটি ফাইলই (reel-preview.mp4) প্রতিবার বদলায়
 sh('git config user.name "github-actions"'); sh('git config user.email "actions@github.com"');
+fs.mkdirSync(VID_DIR, { recursive: true });
+if (DRY_RUN) {
+  fs.copyFileSync(out, `${VID_DIR}/reel-preview.mp4`);
+  sh(`git add ${VID_DIR}/reel-preview.mp4`);
+  if (hasStaged()) { sh('git commit -m "reel preview (dry run)"'); sh('git push'); }
+  console.log(`\n${VID_DIR}/reel-preview.mp4 repo-তে save হয়েছে (পোস্ট হয়নি, history.json বদলায়নি)`);
+  process.exit(0);
+}
+
+const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+const vidPath = `${VID_DIR}/reel-${stamp}.mp4`;
+fs.copyFileSync(out, vidPath);
 sh(`git add ${vidPath}`); sh(`git commit -m "reel: ${stamp}"`); sh('git push');
 
 let ok = false, failed = false;
@@ -263,7 +270,10 @@ if (ok) { // অন্তত একটিতে গেলে ছবিগুল�
   fs.writeFileSync(STATE_FILE, JSON.stringify({ lastTitle: titleIdx, lastTrack: track ? track.file : '' }, null, 2));
   sh(`git add ${HISTORY_FILE} ${STATE_FILE}`);
   // repo হালকা রাখতে এই reel বাদে বাকি পুরনো ভিডিও মুছে ফেলা
-  for (const f of fs.readdirSync('reels')) if (`reels/${f}` !== vidPath && f.endsWith('.mp4')) sh(`git rm -q -f "reels/${f}"`);
+  for (const dir of [VID_DIR, 'reels']) {
+    if (!fs.existsSync(dir)) continue;
+    for (const f of fs.readdirSync(dir)) if (`${dir}/${f}` !== vidPath && /^reel-\d+\.mp4$/.test(f)) sh(`git rm -q -f "${dir}/${f}"`);
+  }
   if (hasStaged()) { sh('git commit -m "update reel state"'); sh('git push'); }
 }
 if (failed) process.exit(1);
