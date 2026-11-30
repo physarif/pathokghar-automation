@@ -122,12 +122,22 @@ async function buildImage(url, linkText, descText) {
 
   // বিবরণ: সর্বোচ্চ ৩ লাইনে ধরানো
   const SP = 10, DW = W - 160;
-  const threeLines = (await T('ক\nক\nক', { font: `${F_REG} 34`, width: DW, spacing: SP })).h; // ৩ লাইনের উচ্চতা
-  let desc;
-  for (const n of [170, 140, 115, 95, 75, 60]) {
-    desc = await T(clip(descText, n), { font: `${F_REG} 34`, color: pal.text, width: DW, spacing: SP });
-    if (desc.h <= threeLines + 14) break;
+  // লেখার ছবির উচ্চতা অক্ষরের কালি অনুযায়ী বদলায়, তাই ৩ ও ৪ লাইনের নমুনা থেকে সীমা ঠিক করা
+  const threeLines = (await T('ক\nক\nক', { font: `${F_REG} 34`, width: DW, spacing: SP })).h;
+  const fourLines = (await T('ক\nক\nক\nক', { font: `${F_REG} 34`, width: DW, spacing: SP })).h;
+  const maxDescH = threeLines + (fourLines - threeLines) * 0.7;
+  // শব্দ ধরে ধরে যতটা ধরে ততটা নেওয়া — ৩য় লাইন ভরে শেষে …
+  const words = descText.split(' ').filter(Boolean);
+  const render = (k) => {
+    const body = words.slice(0, k).join(' ').replace(/[,;:।.\-–—]+$/, '');
+    return T(k < words.length ? body + '…' : body, { font: `${F_REG} 34`, color: pal.text, width: DW, spacing: SP });
+  };
+  let lo = 1, hi = words.length, best = 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if ((await render(mid)).h <= maxDescH) { best = mid; lo = mid + 1; } else hi = mid - 1;
   }
+  const desc = await render(best);
   const brand = await T(BRAND, { font: `${F_BOLD} 46`, color: pal.accent, width: 500 });
 
   // লিংক: আগে পাশে (ফন্ট ২৮→২২), না ধরলে নিজের লাইনে (২৮→২০), তাতেও না ধরলে ভেঙে
