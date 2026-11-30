@@ -332,7 +332,7 @@ sh(`git add ${STATE_FILE}`);
 if (anyOk) {
   let history = [];
   try { history = JSON.parse(fs.readFileSync('history.json', 'utf8')); } catch {}
-  history.push({ title: book.title, link: book.link, img: imgPath, at: new Date().toISOString(), reeled: false });
+  history.push({ title: book.title, link: book.link, img: imgPath, cover: book.image, desc, at: new Date().toISOString(), reeled: false });
   fs.writeFileSync('history.json', JSON.stringify(history.slice(-200), null, 2));
   sh('git add history.json');
 }
