@@ -224,8 +224,9 @@ async function graph(path, params, method = 'POST') {
   return j;
 }
 
-async function postInstagram(imageUrl, caption) {
-  const c = await graph(`${IG_ID}/media`, { image_url: imageUrl, caption });
+// Instagram: container বানিয়ে প্রসেস শেষ হলে publish (পোস্ট ও story দুটোতেই)
+async function igPublish(params) {
+  const c = await graph(`${IG_ID}/media`, params);
   for (let i = 0; i < 12; i++) {
     const s = await graph(c.id, { fields: 'status_code' }, 'GET');
     if (s.status_code === 'FINISHED') break;
@@ -234,8 +235,24 @@ async function postInstagram(imageUrl, caption) {
   }
   return graph(`${IG_ID}/media_publish`, { creation_id: c.id });
 }
+const postInstagram = (imageUrl, caption) => igPublish({ image_url: imageUrl, caption });
+const postInstagramStory = (imageUrl) => igPublish({ image_url: imageUrl, media_type: 'STORIES' });
 
 const postFacebook = (imageUrl, message) => graph(`${FB_ID}/photos`, { url: imageUrl, message });
+
+// Facebook Page story: আলাদা unpublished ছবি আপলোড (story-র ছবি আগে কোনো পোস্টে ব্যবহার হলে চলে না) → photo_stories
+async function postFacebookStory(imageUrl) {
+  const ph = await graph(`${FB_ID}/photos`, { url: imageUrl, published: 'false' });
+  return graph(`${FB_ID}/photo_stories`, { photo_id: ph.id });
+}
+
+// story ব্যর্থ হলেও মূল পোস্ট/posted.json/exit code প্রভাবিত হয় না
+const STORIES = process.env.STORIES !== '0'; // STORIES=0 দিলে story বন্ধ
+async function tryStory(name, fn) {
+  if (!STORIES) return;
+  try { await fn(); console.log(`${name} Story ✓`); }
+  catch (e) { console.error(`${name} Story ✗ (মূল পোস্ট হয়ে গেছে):`, e.message); }
+}
 
 // raw.githubusercontent-এ ফাইল পাবলিক হওয়া পর্যন্ত অপেক্ষা
 async function waitPublic(url) {
@@ -300,11 +317,11 @@ await waitPublic(imageUrl);
 
 let failed = false;
 if (IG_ID && !state.ig.includes(book.link)) {
-  try { await postInstagram(imageUrl, igCaption); state.ig.push(book.link); console.log('Instagram ✓', book.title); }
+  try { await postInstagram(imageUrl, igCaption); state.ig.push(book.link); console.log('Instagram ✓', book.title); await tryStory('Instagram', () => postInstagramStory(imageUrl)); }
   catch (e) { failed = true; console.error('Instagram ✗', e.message); }
 }
 if (FB_ID && !state.fb.includes(book.link)) {
-  try { await postFacebook(imageUrl, fbMessage); state.fb.push(book.link); console.log('Facebook ✓', book.title); }
+  try { await postFacebook(imageUrl, fbMessage); state.fb.push(book.link); console.log('Facebook ✓', book.title); await tryStory('Facebook', () => postFacebookStory(imageUrl)); }
   catch (e) { failed = true; console.error('Facebook ✗', e.message); }
 }
 
