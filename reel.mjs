@@ -1,5 +1,5 @@
 // reel.mjs — গত ২ দিনে পোস্ট হওয়া বইগুলো (সর্বোচ্চ ৮টি) জুড়ে ৯:১৬ slide-video (Reel) বানিয়ে Instagram ও Facebook Page-এ পোস্ট
-// প্রতি স্লাইড: বইয়ের আসল কভার + নিচে শব্দ ধরে ধরে live-typing description + সবার নিচে বামে "পাঠক ঘর", ডানে pathokghar.com (history.json-এ cover/desc না থাকলে পুরনো ছবি-স্লাইডে ফিরে যায়)
+// প্রতি স্লাইড: বইয়ের আসল কভার + নিচে justify করা description (টাইপরাইটারের মতো অক্ষর ধরে ধরে আসে, সর্বোচ্চ ৮ লাইন) (history.json-এ cover/desc না থাকলে পুরনো ছবি-স্লাইডে ফিরে যায়)
 // ছবি আসে images/ ফোল্ডার ও history.json থেকে (post.mjs লিখে রাখে); মিউজিক আসে music/ ফোল্ডার থেকে (fetch-music workflow একবার চালিয়ে)
 // চলে প্রতিদিন; ৮টি নতুন ছবি জমলেই reel হয় (অর্থাৎ ২ দিন পর পর)। FORCE=1 দিলে ৩টি হলেই হয়
 import fs from 'fs';
@@ -19,14 +19,12 @@ const REPO = process.env.GITHUB_REPOSITORY;
 const BRANCH = process.env.GITHUB_REF_NAME || 'main';
 const MAX_SLIDES = 8, NEED = FORCE ? 3 : 8;
 const W = 1080, H = 1920, IMG_W = 1080, IMG_H = 1350, IMG_Y = 380, IMG_PAD = 20; // ছবি প্রায় পুরো চওড়া (১০৪০px), ওপর থেকে ৩৮০px-এ নিচের দিকে
-const SLIDE_SEC = 8, OUTRO_SEC = 2.6, FADE = 0.25, FPS = 30;
+const SLIDE_SEC = 12, OUTRO_SEC = 2.6, FADE = 0.25, FPS = 30;
 // নতুন স্লাইড লেআউট (সব কনটেন্ট y≈1580-এর ওপরে, যাতে Instagram/YouTube-এর নিচের UI ঢেকে না দেয়)
-const COVER_ZONE_Y = 150, COVER_ZONE_H = 840, COVER_MAX_W = 720;     // কভার এই বক্সে মাঝখানে বসে
-const DESC_Y = 1040, DESC_H = 380, DESC_W = 920;                       // description বক্স
-const FOOT_LINE_Y = 1462, FOOT_ROW_Y = 1500;                           // footer: ডিভাইডার ও লেখার সারি (নিচ ≈ ১৫৬০)
-const DESC_MAX_CHARS = 170;                                            // reel-এর জন্য ছোট description
-const WORD_SEC = 0.2, TYPE_START = 0.5, TYPE_MAX = 5.5;                // টাইপিং: প্রতি শব্দ ০.২ সেকেন্ড, শুরুর বিরতি ০.৫ সেকেন্ড, সর্বোচ্চ ৫.৫ সেকেন্ড
-const TYPE_FPS = 5;                                                    // টাইপিং ফ্রেম-রেট (শব্দ-ধাপের জন্য যথেষ্ট)
+const COVER_ZONE_Y = 150, COVER_ZONE_H = 760, COVER_MAX_W = 700;     // কভার এই বক্সে মাঝখানে বসে
+const DESC_Y = 950, DESC_H = 620, DESC_W = 1000, DESC_LINES = 8;      // description বক্স (দুই পাশে ৪০px ফাঁক), সর্বোচ্চ ৮ লাইন
+const DESC_MAX_CHARS = 280;                                           // reel-এর জন্য description-এর সর্বোচ্চ অক্ষর
+const CPS = 32, TYPE_FPS = 15, TYPE_START = 0.5;                      // টাইপিং: প্রতি সেকেন্ডে ~৩২ অক্ষর, ১৫ ফ্রেম/সেকেন্ডে, শুরুর বিরতি ০.৫ সেকেন্ড
 const PROG_X = 36, PROG_Y = 54, PROG_H = 9, PROG_GAP = 12; // ওপরের স্টোরি-স্টাইল প্রোগ্রেস বার (ডেমো ১-এর মতো, ৩× স্কেলে)
 const HISTORY_FILE = 'history.json', STATE_FILE = 'reel-state.json';
 const WORK = process.env.REEL_WORK || 'reel-work';
@@ -100,7 +98,7 @@ function reelDesc(d) {
   if (t.length <= DESC_MAX_CHARS) return t;
   const cut = t.slice(0, DESC_MAX_CHARS);
   const end = Math.max(cut.lastIndexOf('।'), cut.lastIndexOf('.'), cut.lastIndexOf('?'), cut.lastIndexOf('!'));
-  if (end >= 90) return cut.slice(0, end + 1);
+  if (end >= 140) return cut.slice(0, end + 1);
   const sp = cut.lastIndexOf(' ');
   return (sp > 0 ? cut.slice(0, sp) : cut).replace(/[,\-–—:;।]+$/, '') + '…';
 }
@@ -118,15 +116,38 @@ async function fetchCover(url) {
   } catch { return null; }
 }
 
-// description-এর লেখা: shown অংশ সাদা, hidden অংশ প্রায় স্বচ্ছ (alpha=1) — তাই লাইন-ব্রেক কখনো লাফায় না
-async function descLayer(words, shown, size) {
-  const a = esc(words.slice(0, shown).join(' ')), b = esc(words.slice(shown).join(' '));
-  const markup = `<span foreground="#ffffff">${a}${shown > 0 && shown < words.length ? ' ' : ''}</span><span foreground="#ffffff" alpha="1">${b}</span>`;
-  const r = await sharp({ text: { text: markup, font: `${F_REG} ${size}`, width: DESC_W, rgba: true, wrap: 'word', align: 'centre', spacing: Math.round(size * 0.28) } }).png().toBuffer({ resolveWithObject: true });
+// লেখাকে অক্ষর-গুচ্ছে (grapheme) ভাঙা: যুক্তবর্ণ (হসন্ত+ব্যঞ্জন), কার-চিহ্ন, ZWJ/ZWNJ আলাদা হয় না — তাই টাইপের মাঝপথে বাংলা ভাঙে না
+function clusters(text) {
+  const out = [];
+  for (const ch of Array.from(text)) {
+    const prev = out[out.length - 1];
+    if (prev && (/[\p{M}\u200c\u200d]/u.test(ch) || /[\u09cd\u200d]$/.test(prev))) out[out.length - 1] = prev + ch;
+    else out.push(ch);
+  }
+  return out;
+}
+
+// description-এর লেখা: justify; shown অংশ সাদা, বাকিটা প্রায় স্বচ্ছ (alpha=1) — তাই লাইন-ব্রেক কখনো লাফায় না
+async function descLayer(cl, shown, size, raw) {
+  const spacing = Math.round(size * 0.22);
+  const markup = raw ?? `<span foreground="#ffffff">${esc(cl.slice(0, shown).join(''))}</span><span foreground="#ffffff" alpha="1">${esc(cl.slice(shown).join(''))}</span>`;
+  const r = await sharp({ text: { text: markup, font: `${F_REG} ${size}`, width: DESC_W, rgba: true, wrap: 'word', align: 'left', justify: true, spacing } }).png().toBuffer({ resolveWithObject: true });
   return { input: r.data, w: r.info.width, h: r.info.height };
 }
 
-// নতুন স্লাইডের স্থির অংশ: ঝাপসা ব্যাকগ্রাউন্ড + আসল কভার + footer (বামে পাঠক ঘর, ডানে pathokghar.com)
+// ৮ লাইনের মধ্যে ধরে এমন সবচেয়ে বড় ফন্ট-সাইজ
+async function fitSize(cl) {
+  let size = 32, probe;
+  for (const sz of [46, 44, 42, 40, 38, 36, 34, 32]) {
+    size = sz; probe = await descLayer(cl, cl.length, sz);
+    const one = await descLayer(null, 0, sz, '<span>অ</span>'), two = await descLayer(null, 0, sz, '<span>অ\nঅ</span>');
+    const pitch = Math.max(1, two.h - one.h), lines = Math.round((probe.h - one.h) / pitch) + 1;
+    if (lines <= DESC_LINES && probe.h <= DESC_H) break;
+  }
+  return { size, probe };
+}
+
+// নতুন স্লাইডের স্থির অংশ: ঝাপসা ব্যাকগ্রাউন্ড + আসল কভার
 async function coverBase(coverBuf) {
   const bg = await sharp(coverBuf).resize(W, H, { fit: 'cover' }).blur(60).modulate({ brightness: 0.55 }).toBuffer();
   const fg = await sharp(coverBuf).resize(COVER_MAX_W, COVER_ZONE_H, { fit: 'inside' }).ensureAlpha().toBuffer({ resolveWithObject: true });
@@ -134,37 +155,27 @@ async function coverBase(coverBuf) {
   const rounded = await sharp(fg.data).composite([{ input: Buffer.from(`<svg width="${cw}" height="${ch}"><rect width="${cw}" height="${ch}" rx="${RX}" fill="#fff"/></svg>`), blend: 'dest-in' }]).png().toBuffer();
   const left = Math.round((W - cw) / 2), top = COVER_ZONE_Y + Math.round((COVER_ZONE_H - ch) / 2);
   const shadow = await sharp(Buffer.from(`<svg width="${W}" height="${H}"><rect x="${left}" y="${top + 28}" width="${cw}" height="${ch}" rx="${RX}" fill="rgba(0,0,0,0.45)"/></svg>`)).blur(40).png().toBuffer();
-  const line = Buffer.from(`<svg width="${W - 160}" height="2"><rect width="${W - 160}" height="2" fill="rgba(255,255,255,0.28)"/></svg>`);
-  const fl = await T('পাঠক ঘর', { font: `${F_BOLD} 56`, color: '#facc15', width: 500, wrap: 'none' });
-  const fr = await T('pathokghar.com', { font: `${F_LATIN} 38`, color: '#ffffff', width: 600, wrap: 'none' });
-  const rowH = Math.max(fl.h, fr.h);
-  return sharp(bg).composite([
-    { input: shadow, left: 0, top: 0 }, { input: rounded, left, top },
-    { input: line, left: 80, top: FOOT_LINE_Y },
-    { input: fl.input, left: 80, top: FOOT_ROW_Y + Math.round((rowH - fl.h) / 2) },
-    { input: fr.input, left: W - 80 - fr.w, top: FOOT_ROW_Y + Math.round((rowH - fr.h) / 2) },
-  ]).png().toBuffer();
+  return sharp(bg).composite([{ input: shadow, left: 0, top: 0 }, { input: rounded, left, top }]).png().toBuffer();
 }
 
 // একটি স্লাইডের টাইপিং ফ্রেমগুলো dir-এ লেখে, ffmpeg concat-list ফেরত দেয়
 async function typingSlide(coverBuf, desc, dir, totalSec) {
   fs.mkdirSync(dir, { recursive: true });
   const base = await coverBase(coverBuf);
-  const words = reelDesc(desc).split(' ').filter(Boolean);
-  // বক্সে ধরে এমন সবচেয়ে বড় ফন্ট-সাইজ
-  let size = 54, probe;
-  for (const s of [54, 50, 46, 42, 38]) { size = s; probe = await descLayer(words, words.length, s); if (probe.h <= DESC_H) break; }
-  const step = Math.min(WORD_SEC, TYPE_MAX / Math.max(1, words.length));
-  const top = DESC_Y + Math.max(0, Math.round((DESC_H - probe.h) / 2)), left = Math.round((W - probe.w) / 2);
+  const cl = clusters(reelDesc(desc));
+  const { size, probe } = await fitSize(cl);
+  const left = Math.round((W - probe.w) / 2), top = DESC_Y;
+  const perFrame = CPS / TYPE_FPS, K = Math.ceil(cl.length / perFrame);
   const files = [], durs = [];
-  for (let k = 0; k <= words.length; k++) {
-    const layer = k === 0 ? null : await descLayer(words, k, size);
+  for (let k = 0; k <= K; k++) {
+    const shown = Math.min(cl.length, Math.round(k * perFrame));
     const f = `${dir}/f${String(k).padStart(3, '0')}.jpg`;
     const img = sharp(base);
+    const layer = k === 0 ? null : await descLayer(cl, shown, size);
     fs.writeFileSync(f, await (layer ? img.composite([{ input: layer.input, left, top }]) : img).jpeg({ quality: 90 }).toBuffer());
-    files.push(f); durs.push(k === 0 ? TYPE_START : step);
+    files.push(f); durs.push(k === 0 ? TYPE_START : 1 / TYPE_FPS);
   }
-  durs[durs.length - 1] = Math.max(0.5, totalSec - durs.slice(0, -1).reduce((a, b) => a + b, 0)); // শেষ ফ্রেম বাকি সময় থাকে
+  durs[durs.length - 1] = Math.max(0.5, totalSec - durs.slice(0, -1).reduce((a, b) => a + b, 0)); // শেষ ফ্রেম (পুরো লেখা) বাকি সময় থাকে
   const list = `${dir}/list.txt`;
   const lines = files.map((f, i) => `file '${path.resolve(f)}'\nduration ${durs[i].toFixed(3)}`);
   lines.push(`file '${path.resolve(files[files.length - 1])}'`); // concat demuxer-এর নিয়ম: শেষ ফাইল আবার
