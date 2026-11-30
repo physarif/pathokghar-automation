@@ -1,5 +1,5 @@
 // post.mjs — পাঠক ঘরের /feed/books.xml থেকে প্রতিদিন একটি বই Instagram ও Facebook Page-এ পোস্ট
-// ছবি: ১০৮০×১৩৫০ (৪:৫), পাঠক ঘরের রঙে — বইয়ের নাম, কভার ও সংক্ষিপ্ত বিবরণ
+// ছবি: কভার ১০৮০×১৩৫০ (৪:৫) ক্যানভাসে, পেছনে কভারেরই ঝাপসা ব্যাকগ্রাউন্ড
 import fs from 'fs';
 import crypto from 'crypto';
 import { execSync } from 'child_process';
@@ -46,81 +46,14 @@ function clip(s, max) {
   return out.trimEnd().replace(/[,;:।.\-–—]+$/, '') + '…';
 }
 
-// ── ছবি: ৪:৫ ক্যানভাস, পাঠক ঘরের রঙে (ক্রিম-নীল) — বইয়ের নাম, কভার ও সংক্ষিপ্ত বিবরণ ──
-const C = { bg: '#F0F3F8', blue: '#0B57CF', blueSoft: '#D6E4FB', text: '#1f2937', body: '#4b5563', muted: '#6b7280' };
-const SERIF = "Noto Serif Bengali, serif";
-const SANS = "Noto Sans Bengali, sans-serif";
-const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-// শব্দ ভেঙে সর্বোচ্চ n অক্ষরের লাইন; maxLines ছাড়ালে শেষ লাইন কেটে … দেয়
-function wrapLines(s, n, maxLines) {
-  const lines = []; let line = '';
-  for (const w of s.split(' ')) {
-    const next = line ? line + ' ' + w : w;
-    if (Array.from(next).length > n && line) { lines.push(line); line = w; } else line = next;
-  }
-  if (line) lines.push(line);
-  if (lines.length > maxLines) {
-    const kept = lines.slice(0, maxLines);
-    kept[maxLines - 1] = clip(lines.slice(maxLines - 1).join(' '), n);
-    return kept;
-  }
-  return lines;
-}
-
-async function buildImage(url, title, desc) {
+// ── ছবি: ৪:৫ ক্যানভাস, মাঝখানে কভার, পেছনে ঝাপসা কভার ──
+async function buildImage(url) {
   const res = await fetch(url, { headers: UA });
   if (!res.ok) throw new Error(`কভার ডাউনলোড ব্যর্থ: HTTP ${res.status}`);
   const buf = Buffer.from(await res.arrayBuffer());
-
-  // কভার: বাক্সের ভেতরে অনুপাত ঠিক রেখে, গোল কোণ, সামান্য বাঁকা, ছায়া সহ
-  const BOX_W = 440, BOX_H = 660, R = 14;
-  const resized = await sharp(buf).resize({ width: BOX_W, height: BOX_H, fit: 'inside' }).png().toBuffer();
-  const { width: cw, height: ch } = await sharp(resized).metadata();
-  const mask = Buffer.from(`<svg width="${cw}" height="${ch}"><rect width="${cw}" height="${ch}" rx="${R}" fill="#fff"/></svg>`);
-  const rounded = await sharp(resized).composite([{ input: mask, blend: 'dest-in' }]).png().toBuffer();
-  const tilted = await sharp(rounded).rotate(-5, { background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
-  const tm = await sharp(tilted).metadata();
-  const shadowSrc = await sharp(tilted).ensureAlpha().extractChannel('alpha').toBuffer();
-  const shadow = await sharp({ create: { width: tm.width, height: tm.height, channels: 4, background: { r: 31, g: 41, b: 55, alpha: 1 } } })
-    .joinChannel(shadowSrc).png().toBuffer()
-    .then((b) => sharp(b).extend({ top: 60, bottom: 60, left: 60, right: 60, background: { r: 0, g: 0, b: 0, alpha: 0 } }).blur(22).png().toBuffer());
-  const shadowFaded = await sharp(shadow).ensureAlpha().linear([1, 1, 1, 0.38], [0, 0, 0, 0]).png().toBuffer();
-
-  const cx = W - tm.width - 70, cy = 440;
-
-  // শিরোনাম: সর্বোচ্চ ২ লাইন, দৈর্ঘ্য অনুযায়ী ফন্ট সাইজ
-  const tSize = Array.from(title).length <= 14 ? 96 : 76;
-  const tLines = wrapLines(title, tSize === 96 ? 20 : 26, 2);
-  const titleSvg = tLines.map((l, i) => `<text x="80" y="${300 + i * (tSize + 18)}" font-family="${SERIF}" font-weight="700" font-size="${tSize}" fill="${C.text}">${esc(l)}</text>`).join('');
-  const titleBottom = 300 + (tLines.length - 1) * (tSize + 18);
-
-  // বিবরণ: বাম কলামে সর্বোচ্চ ৬ লাইন, বামে নীল দাগ
-  const dLines = wrapLines(desc, 20, 7);
-  const dTop = Math.max(titleBottom + 130, 524);
-  const dSvg = dLines.map((l, i) => `<text x="112" y="${dTop + i * 62}" font-family="${SERIF}" font-size="40" fill="${C.body}">${esc(l)}</text>`).join('');
-  const dBarH = dLines.length * 62 - 4;
-
-  const svg = Buffer.from(`<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">
-    <rect width="${W}" height="${H}" fill="${C.bg}"/>
-    <rect width="${W}" height="14" fill="${C.blue}"/>
-    <circle cx="${cx + tm.width / 2}" cy="${cy + tm.height / 2}" r="340" fill="${C.blueSoft}" fill-opacity="0.75"/>
-    <rect x="80" y="82" width="190" height="54" rx="27" fill="${C.blue}"/>
-    <text x="175" y="119" font-family="${SANS}" font-weight="700" font-size="30" fill="#fff" text-anchor="middle">আজকের বই</text>
-    <text x="${W - 80}" y="120" font-family="${SERIF}" font-weight="700" font-size="40" fill="${C.blue}" text-anchor="end">পাঠক ঘর</text>
-    ${titleSvg}
-    <rect x="80" y="${titleBottom + 36}" width="84" height="8" rx="4" fill="${C.blue}"/>
-    <rect x="80" y="${dTop - 40}" width="6" height="${dBarH}" rx="3" fill="${C.blue}"/>
-    ${dSvg}
-    <rect x="80" y="1182" width="320" height="82" rx="41" fill="${C.blue}"/>
-    <text x="240" y="1236" font-family="${SANS}" font-weight="700" font-size="36" fill="#fff" text-anchor="middle">বিনামূল্যে পড়ো</text>
-    <text x="${W - 80}" y="1236" font-family="${SANS}" font-size="32" fill="${C.muted}" text-anchor="end">pathokghar.com</text>
-  </svg>`);
-
-  return sharp(svg).composite([
-    { input: shadowFaded, left: cx - 60 + 14, top: cy - 60 + 22 },
-    { input: tilted, left: cx, top: cy },
-  ]).jpeg({ quality: 90 }).toBuffer();
+  const bg = await sharp(buf).resize(W, H, { fit: 'cover' }).blur(30).modulate({ brightness: 0.65 }).toBuffer();
+  const fg = await sharp(buf).resize({ width: 900, height: 1150, fit: 'inside' }).toBuffer();
+  return sharp(bg).composite([{ input: fg, gravity: 'centre' }]).jpeg({ quality: 90 }).toBuffer();
 }
 
 // ── অবস্থা (কোন বই কোথায় পোস্ট হয়েছে) ──
@@ -171,7 +104,7 @@ if (!DRY_RUN && !TOKEN) throw new Error('FB_PAGE_TOKEN সেট নেই');
 
 const res = await fetch(FEED_URL, { headers: UA });
 if (!res.ok) throw new Error(`feed পড়া যায়নি: HTTP ${res.status}`);
-const books = parseFeed(await res.text()); // নতুন বই আগে
+const books = parseFeed(await res.text()).reverse(); // feed-এর শেষ (পুরনো বই) থেকে শুরু
 if (!books.length) throw new Error('feed-এ কোনো বই নেই');
 
 let state = loadState();
@@ -180,9 +113,9 @@ let book = books.find((b) => !isDone(b));
 if (!book) { state = { ig: [], fb: [] }; book = books[0]; console.log('সব বই পোস্ট হয়েছে, নতুন চক্র শুরু'); }
 
 const desc = clip(book.desc.replace(/\s+/g, ' ').trim(), 300);
-const igCaption = [`📚 ${book.title}`, desc, `🔗 ${book.link}`, HASHTAG].filter(Boolean).join('\n\n');
-const fbMessage = [`📚 ${book.title}`, desc, book.link, HASHTAG].filter(Boolean).join('\n\n');
-const image = await buildImage(book.image, book.title, clip(book.desc.replace(/\s+/g, ' ').trim(), 140));
+const igCaption = [book.title, desc, book.link, HASHTAG].filter(Boolean).join('\n\n');
+const fbMessage = [book.title, desc, book.link, HASHTAG].filter(Boolean).join('\n\n');
+const image = await buildImage(book.image);
 
 if (DRY_RUN) {
   fs.writeFileSync('preview.jpg', image);
