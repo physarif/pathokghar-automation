@@ -13,9 +13,6 @@ const TOKEN = process.env.FB_PAGE_TOKEN;
 const DRY_RUN = process.env.DRY_RUN === '1'; // শুধু ছবি ও ক্যাপশন বানায়, পোস্ট/commit করে না
 const REPO = process.env.GITHUB_REPOSITORY;  // owner/repo (Actions নিজেই দেয়)
 const BRANCH = process.env.GITHUB_REF_NAME || 'main';
-const TG_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
-const TG_CHAT = process.env.TELEGRAM_CHAT_ID; // @channel_username বা -100... সংখ্যা
-const TG = !!(TG_TOKEN && TG_CHAT);
 const STATE_FILE = 'posted.json';
 const HASHTAG = '#pathokghar #পাঠকঘর';
 const UA = { 'User-Agent': 'pathokghar-post-bot/1.0' };
@@ -213,11 +210,7 @@ function loadState() {
   let s = {};
   if (fs.existsSync(STATE_FILE)) { try { s = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); } catch {} }
   if (Array.isArray(s)) s = { ig: s, fb: s };
-  const o = { ig: s.ig || [], fb: s.fb || [], random: !!s.random };
-  if (Array.isArray(s.tg)) o.tg = s.tg;
-  // Telegram প্রথমবার চালু হলে পুরনো বইগুলো আবার পোস্ট হবে না (Instagram-এর তালিকা থেকে শুরু)
-  if (TG && !o.tg) o.tg = [...o.ig];
-  return o;
+  return { ig: s.ig || [], fb: s.fb || [], random: !!s.random };
 }
 
 // ── Graph API ──
@@ -261,18 +254,6 @@ async function tryStory(name, fn) {
   catch (e) { console.error(`${name} Story ✗ (মূল পোস্ট হয়ে গেছে):`, e.message); }
 }
 
-// Telegram চ্যানেল: sendPhoto (ক্যাপশন সর্বোচ্চ ১০২৪ অক্ষর)
-async function postTelegram(imageUrl, caption) {
-  const res = await fetch(`https://api.telegram.org/bot${TG_TOKEN}/sendPhoto`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chat_id: TG_CHAT, photo: imageUrl, caption }),
-  });
-  const j = await res.json().catch(() => ({}));
-  if (!res.ok || !j.ok) throw new Error(`Telegram: ${j.description || 'HTTP ' + res.status}`);
-  return j;
-}
-
 // raw.githubusercontent-এ ফাইল পাবলিক হওয়া পর্যন্ত অপেক্ষা
 async function waitPublic(url) {
   for (let i = 0; i < 12; i++) {
@@ -284,31 +265,26 @@ async function waitPublic(url) {
 }
 
 // ── main ──
-if (!DRY_RUN && !IG_ID && !FB_ID && !TG) throw new Error('IG_ACCOUNT_ID, FB_PAGE_ID বা Telegram কিছুই সেট নেই');
-if (!DRY_RUN && (IG_ID || FB_ID) && !TOKEN) throw new Error('FB_PAGE_TOKEN সেট নেই');
+if (!DRY_RUN && !IG_ID && !FB_ID) throw new Error('IG_ACCOUNT_ID বা FB_PAGE_ID কিছুই সেট নেই');
+if (!DRY_RUN && !TOKEN) throw new Error('FB_PAGE_TOKEN সেট নেই');
 
-console.log(`প্ল্যাটফর্ম: Instagram ${IG_ID ? 'চালু' : 'বন্ধ'}, Facebook ${FB_ID ? 'চালু' : 'বন্ধ'}, Telegram ${TG ? 'চালু' : 'বন্ধ (TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID সেট নেই)'}`);
 const res = await fetch(FEED_URL, { headers: UA });
 if (!res.ok) throw new Error(`feed পড়া যায়নি: HTTP ${res.status}`);
 const books = parseFeed(await res.text()).reverse(); // feed-এর শেষ (পুরনো বই) থেকে শুরু
 if (!books.length) throw new Error('feed-এ কোনো বই নেই');
 
 let state = loadState();
-const isDone = (b) => (!IG_ID || state.ig.includes(b.link)) && (!FB_ID || state.fb.includes(b.link)) && (!TG || state.tg.includes(b.link));
+const isDone = (b) => (!IG_ID || state.ig.includes(b.link)) && (!FB_ID || state.fb.includes(b.link));
 let pending = books.filter((b) => !isDone(b));
-if (!pending.length) { state = { ig: [], fb: [], random: true, ...(TG ? { tg: [] } : {}) }; pending = books; console.log('সব বই পোস্ট হয়েছে, নতুন চক্র শুরু (র‍্যান্ডম)'); }
+if (!pending.length) { state = { ig: [], fb: [], random: true }; pending = books; console.log('সব বই পোস্ট হয়েছে, নতুন চক্র শুরু (র‍্যান্ডম)'); }
 // আগের রানে একটি প্ল্যাটফর্মে ব্যর্থ হলে ওই বইয়েই আবার চেষ্টা; নইলে প্রথম চক্রে ক্রমানুসারে, পরের চক্রগুলোতে র‍্যান্ডম
-const partial = pending.find((b) => state.ig.includes(b.link) || state.fb.includes(b.link) || (TG && state.tg.includes(b.link)));
+const partial = pending.find((b) => state.ig.includes(b.link) || state.fb.includes(b.link));
 const book = partial || (state.random ? pending[Math.floor(Math.random() * pending.length)] : pending[0]);
 
 const desc = clip(book.desc.replace(/\s+/g, ' ').trim(), 500);
 const hashtags = [HASHTAG, ...bookTags(book.title)].join(' ');
 const igCaption = [book.title, desc, book.link, hashtags].filter(Boolean).join('\n\n');
 const fbMessage = [book.title, desc, book.link, hashtags].filter(Boolean).join('\n\n');
-// Telegram ক্যাপশন ১০২৪-এর মধ্যে রাখা: বেশি হলে শুধু বিবরণ ছোট করা হয়
-const tgFixed = [book.title, book.link, hashtags].join('\n\n').length + 4;
-const tgDesc = Array.from(desc).length + tgFixed <= 1000 ? desc : clip(desc, Math.max(0, 1000 - tgFixed));
-const tgCaption = [book.title, tgDesc, book.link, hashtags].filter(Boolean).join('\n\n');
 const shortLink = book.link.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
 const image = await buildImage(book.image, shortLink, desc);
 
@@ -316,7 +292,7 @@ if (DRY_RUN) {
   fs.writeFileSync('preview.jpg', image); // workflow-এর Artifacts-এর জন্য
   fs.mkdirSync('images', { recursive: true });
   fs.writeFileSync('images/preview.jpg', image); // repo-তেও থাকবে (প্রতিবার dry run-এ বদলাবে)
-  console.log('--- Instagram ক্যাপশন ---\n' + igCaption + '\n\n--- Facebook পোস্ট ---\n' + fbMessage + '\n\n--- Telegram (' + (TG ? 'চালু' : 'বন্ধ') + ') ---\n' + tgCaption);
+  console.log('--- Instagram ক্যাপশন ---\n' + igCaption + '\n\n--- Facebook পোস্ট ---\n' + fbMessage);
   sh('git config user.name "github-actions"');
   sh('git config user.email "actions@github.com"');
   sh('git add images/preview.jpg');
@@ -347,11 +323,6 @@ if (IG_ID && !state.ig.includes(book.link)) {
 if (FB_ID && !state.fb.includes(book.link)) {
   try { await postFacebook(imageUrl, fbMessage); state.fb.push(book.link); console.log('Facebook ✓', book.title); await tryStory('Facebook', () => postFacebookStory(imageUrl)); }
   catch (e) { failed = true; console.error('Facebook ✗', e.message); }
-}
-
-if (TG && !state.tg.includes(book.link)) {
-  try { await postTelegram(imageUrl, tgCaption); state.tg.push(book.link); console.log('Telegram ✓', book.title); }
-  catch (e) { failed = true; console.error('Telegram ✗', e.message); }
 }
 
 // অবস্থা সেভ করে commit
