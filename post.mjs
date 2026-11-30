@@ -61,7 +61,7 @@ function loadState() {
   let s = {};
   if (fs.existsSync(STATE_FILE)) { try { s = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); } catch {} }
   if (Array.isArray(s)) s = { ig: s, fb: s };
-  return { ig: s.ig || [], fb: s.fb || [] };
+  return { ig: s.ig || [], fb: s.fb || [], random: !!s.random };
 }
 
 // ── Graph API ──
@@ -109,8 +109,11 @@ if (!books.length) throw new Error('feed-এ কোনো বই নেই');
 
 let state = loadState();
 const isDone = (b) => (!IG_ID || state.ig.includes(b.link)) && (!FB_ID || state.fb.includes(b.link));
-let book = books.find((b) => !isDone(b));
-if (!book) { state = { ig: [], fb: [] }; book = books[0]; console.log('সব বই পোস্ট হয়েছে, নতুন চক্র শুরু'); }
+let pending = books.filter((b) => !isDone(b));
+if (!pending.length) { state = { ig: [], fb: [], random: true }; pending = books; console.log('সব বই পোস্ট হয়েছে, নতুন চক্র শুরু (র‍্যান্ডম)'); }
+// আগের রানে একটি প্ল্যাটফর্মে ব্যর্থ হলে ওই বইয়েই আবার চেষ্টা; নইলে প্রথম চক্রে ক্রমানুসারে, পরের চক্রগুলোতে র‍্যান্ডম
+const partial = pending.find((b) => state.ig.includes(b.link) || state.fb.includes(b.link));
+const book = partial || (state.random ? pending[Math.floor(Math.random() * pending.length)] : pending[0]);
 
 const desc = clip(book.desc.replace(/\s+/g, ' ').trim(), 300);
 const igCaption = [book.title, desc, book.link, HASHTAG].filter(Boolean).join('\n\n');
