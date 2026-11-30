@@ -17,8 +17,9 @@ const FORCE = process.env.FORCE === '1';
 const REPO = process.env.GITHUB_REPOSITORY;
 const BRANCH = process.env.GITHUB_REF_NAME || 'main';
 const MAX_SLIDES = 8, NEED = FORCE ? 3 : 8;
-const W = 1080, H = 1920, IMG_W = 1080, IMG_H = 1350, IMG_Y = 380, IMG_PAD = 20, COUNTER_Y = 270; // ছবি প্রায় পুরো চওড়া (১০৪০px), ওপর থেকে ৩৮০px-এ নিচের দিকে; counter ছবির ঠিক ওপরে
-const SLIDE_SEC = 8, INTRO_SEC = 1.9, OUTRO_SEC = 2.2, FADE = 0.35, FPS = 30;
+const W = 1080, H = 1920, IMG_W = 1080, IMG_H = 1350, IMG_Y = 380, IMG_PAD = 20; // ছবি প্রায় পুরো চওড়া (১০৪০px), ওপর থেকে ৩৮০px-এ নিচের দিকে
+const SLIDE_SEC = 8, OUTRO_SEC = 2.6, FADE = 0.25, FPS = 30;
+const PROG_X = 36, PROG_Y = 54, PROG_H = 9, PROG_GAP = 12; // ওপরের স্টোরি-স্টাইল প্রোগ্রেস বার (ডেমো ১-এর মতো, ৩× স্কেলে)
 const HISTORY_FILE = 'history.json', STATE_FILE = 'reel-state.json';
 const WORK = process.env.REEL_WORK || 'reel-work';
 const VID_DIR = 'video'; // তৈরি ভিডিও এখানে save হয় (dry run-এও)
@@ -73,76 +74,58 @@ async function T(text, { font, color = '#fff', width, align = 'left', spacing = 
 }
 const centered = (t, top) => ({ input: t.input, left: Math.round((W - t.w) / 2), top });
 
-// স্লাইড: ঝাপসা ব্যাকগ্রাউন্ড (ছবিরই বড় সংস্করণ) + মাঝখানে মূল ছবি + কোণ গোলাকার
-async function slideFrame(imgPath, idx, total) {
+// স্লাইড (ডেমো ১): ছবিরই ঝাপসা বড় সংস্করণ ব্যাকগ্রাউন্ড + নিচের দিকে বড় কভার (কোনো zoom নেই, কভারে নাম-লেখক আগেই আছে)
+async function slideFrame(imgPath) {
   const src = fs.readFileSync(imgPath);
-  const bg = await sharp(src).resize(W, H, { fit: 'cover' }).blur(38).modulate({ brightness: 0.5, saturation: 1.15 }).toBuffer();
+  const bg = await sharp(src).resize(W, H, { fit: 'cover' }).blur(60).modulate({ brightness: 0.7 }).toBuffer();
   const fg = await sharp(src).resize(IMG_W - IMG_PAD * 2, H - IMG_Y - 200, { fit: 'inside' }).ensureAlpha().toBuffer({ resolveWithObject: true });
-  const cw = fg.info.width, ch = fg.info.height;
-  const rounded = await sharp(fg.data).composite([{ input: Buffer.from(`<svg width="${cw}" height="${ch}"><rect width="${cw}" height="${ch}" rx="36" fill="#fff"/></svg>`), blend: 'dest-in' }]).png().toBuffer();
-  const PAD = IMG_PAD; // শ্যাডোর ক্যানভাস (cw + ২×PAD ≤ W থাকতে হবে)
-  const shadow = await sharp({ create: { width: cw + PAD * 2, height: ch + PAD * 2, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
-    .composite([{ input: Buffer.from(`<svg width="${cw}" height="${ch}"><rect width="${cw}" height="${ch}" rx="36" fill="rgba(0,0,0,0.55)"/></svg>`), left: PAD, top: PAD }]).png().toBuffer()
-    .then((b) => sharp(b).blur(14).png().toBuffer());
+  const cw = fg.info.width, ch = fg.info.height, RX = 12;
+  const rounded = await sharp(fg.data).composite([{ input: Buffer.from(`<svg width="${cw}" height="${ch}"><rect width="${cw}" height="${ch}" rx="${RX}" fill="#fff"/></svg>`), blend: 'dest-in' }]).png().toBuffer();
   const left = Math.round((W - cw) / 2), top = IMG_Y;
-  const counter = await T(`${bn(idx)} / ${bn(total)}`, { font: `${F_BOLD} 40`, color: '#ffffff', width: 400, align: 'centre' });
-  return sharp(bg).composite([
-    { input: shadow, left: left - PAD, top: top - PAD + 14 },
-    { input: rounded, left, top },
-    centered(counter, COUNTER_Y),
-  ]).jpeg({ quality: 92 }).toBuffer();
+  const shadow = await sharp(Buffer.from(`<svg width="${W}" height="${H}"><rect x="${left}" y="${top + 36}" width="${cw}" height="${ch}" rx="${RX}" fill="rgba(0,0,0,0.4)"/></svg>`)).blur(45).png().toBuffer();
+  return sharp(bg).composite([{ input: shadow, left: 0, top: 0 }, { input: rounded, left, top }]).jpeg({ quality: 92 }).toBuffer();
 }
 
-function darkBg(c1, c2) {
-  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs>
-<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient>
-<pattern id="d" width="54" height="54" patternUnits="userSpaceOnUse"><circle cx="27" cy="27" r="4" fill="#ffffff" opacity=".07"/></pattern></defs>
-<rect width="${W}" height="${H}" fill="url(#g)"/><rect width="${W}" height="${H}" fill="url(#d)"/></svg>`);
-}
-
-async function introFrame(n, recent) {
-  const a = await T(recent ? 'গত দুই দিনের' : 'সাম্প্রতিক', { font: `${F_REG} 64`, color: '#dbe6fb', width: 900, align: 'centre' });
-  const b = await T(`${bn(n)}টি বই`, { font: `${F_BOLD} 190`, color: '#facc15', width: 900, align: 'centre' });
-  const c = await T('কোনটা আপনার তালিকায় আছে?', { font: `${F_REG} 52`, color: '#ffffff', width: 900, align: 'centre' });
-  const brand = await T('পাঠক ঘর', { font: `${F_BOLD} 46`, color: '#ffffff', width: 600, align: 'centre' });
-  const total = a.h + 30 + b.h + 40 + c.h;
-  let y = Math.round((H - total) / 2) - 60;
-  const layers = [centered(a, y), centered(b, y + a.h + 30), centered(c, y + a.h + 30 + b.h + 40), centered(brand, 270)];
-  return sharp(darkBg('#0b2a5b', '#0b57d0')).composite(layers).jpeg({ quality: 92 }).toBuffer();
-}
-
+// শেষের স্লাইড (ডেমো ১): নীল গ্রেডিয়েন্টে "আরও বই পড়ুন / পাঠক ঘর / pathokghar.com"
 async function outroFrame() {
+  const bg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b57d0"/><stop offset="1" stop-color="#0b2a5b"/></linearGradient></defs><rect width="${W}" height="${H}" fill="url(#g)"/></svg>`);
   const a = await T('আরও বই পড়ুন', { font: `${F_REG} 60`, color: '#dbe6fb', width: 900, align: 'centre' });
-  const b = await T('পাঠক ঘর', { font: `${F_BOLD} 170`, color: '#facc15', width: 900, align: 'centre' });
-  const c = await T('pathokghar.com', { font: `${F_LATIN} 50`, color: '#ffffff', width: 900, align: 'centre', wrap: 'none' });
-  const d = await T('লিংক bio-তে', { font: `${F_BOLD} 50`, color: '#ffffff', width: 900, align: 'centre' });
-  const total = a.h + 30 + b.h + 40 + c.h + 24 + d.h;
-  const y = Math.round((H - total) / 2) - 60;
-  const layers = [centered(a, y), centered(b, y + a.h + 30), centered(c, y + a.h + b.h + 70), centered(d, y + a.h + b.h + c.h + 94)];
-  return sharp(darkBg('#0b57d0', '#0b2a5b')).composite(layers).jpeg({ quality: 92 }).toBuffer();
+  const b = await T('পাঠক ঘর', { font: `${F_BOLD} 180`, color: '#facc15', width: 900, align: 'centre' });
+  const c = await T('pathokghar.com', { font: `${F_LATIN} 54`, color: '#ffffff', width: 900, align: 'centre', wrap: 'none' });
+  const y = Math.round((H - (a.h + 24 + b.h + 24 + c.h)) / 2);
+  return sharp(bg).composite([centered(a, y), centered(b, y + a.h + 24), centered(c, y + a.h + b.h + 48)]).jpeg({ quality: 92 }).toBuffer();
 }
 
-// ── ffmpeg: ফ্রেমগুলো ধীর zoom + crossfade করে জোড়া, সঙ্গে মিউজিক ──
-function renderVideo(frames, durs, music, out) {
+// ── ffmpeg: ফ্রেমগুলো crossfade করে জোড়া (zoom নেই), ওপরে স্টোরি-স্টাইল প্রোগ্রেস বার, সঙ্গে মিউজিক ──
+function renderVideo(frames, durs, music, out, nSlides) {
   const args = ['-y', '-v', 'error'];
   frames.forEach((f, i) => args.push('-framerate', String(FPS), '-loop', '1', '-t', String(durs[i] + 0.5), '-i', f));
   const total = durs.reduce((a, b) => a + b, 0) - FADE * (durs.length - 1);
   if (music) args.push('-stream_loop', '-1', '-i', music);
   else args.push('-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo');
   const f = [];
-  frames.forEach((_, i) => {
-    const D = durs[i];
-    f.push(`[${i}:v]scale=w='trunc(${W}*(1+0.035*t/${D})/2)*2':h='trunc(${H}*(1+0.035*t/${D})/2)*2':eval=frame,crop=${W}:${H},setsar=1,fps=${FPS},format=yuv420p[v${i}]`);
-  });
+  frames.forEach((_, i) => f.push(`[${i}:v]setsar=1,fps=${FPS},format=yuv420p[v${i}]`));
   let last = 'v0', acc = durs[0];
   for (let i = 1; i < frames.length; i++) {
     const off = (acc - FADE).toFixed(3);
     f.push(`[${last}][v${i}]xfade=transition=fade:duration=${FADE}:offset=${off}[x${i}]`);
     last = `x${i}`; acc = acc + durs[i] - FADE;
   }
+  // প্রোগ্রেস বার: প্রতিটি স্লাইডের জন্য একটি অংশ; আগে ঝাপসা সাদা ট্র্যাক, তারপর সাদা ভরাট বাড়তে থাকে; শেষের স্লাইডে বার থাকে না
+  const step = SLIDE_SEC - FADE, end = (nSlides * step).toFixed(3);
+  const SW = Math.floor((W - PROG_X * 2 - PROG_GAP * (nSlides - 1)) / nSlides);
+  for (let i = 0; i < nSlides; i++) {
+    const x = PROG_X + i * (SW + PROG_GAP), st = (i * step).toFixed(3);
+    f.push(`[${last}]drawbox=x=${x}:y=${PROG_Y}:w=${SW}:h=${PROG_H}:color=white@0.3:t=fill:enable='lt(t,${end})'[d${i}]`);
+    f.push(`color=c=white:s=2x${PROG_H}:r=${FPS}:d=${(total + 1).toFixed(2)}[c${i}]`);
+    f.push(`[c${i}]scale=w='max(2,2*trunc(${SW}*min(1,max(0,(t-${st})/${step}))/2))':h=${PROG_H}:eval=frame[p${i}]`);
+    f.push(`[d${i}][p${i}]overlay=x=${x}:y=${PROG_Y}:enable='between(t,${st},${end})':eof_action=pass[o${i}]`);
+    last = `o${i}`;
+  }
+  f.push(`[${last}]format=yuv420p[vout]`);
   const ai = frames.length;
   f.push(`[${ai}:a]atrim=0:${total.toFixed(2)},asetpts=N/SR/TB,aformat=sample_rates=48000:channel_layouts=stereo,afade=t=in:st=0:d=0.6,afade=t=out:st=${Math.max(0, total - 1.8).toFixed(2)}:d=1.8,volume=${music ? '0.85' : '1'}[a]`);
-  args.push('-filter_complex', f.join(';'), '-map', `[${last}]`, '-map', '[a]', '-t', total.toFixed(2),
+  args.push('-filter_complex', f.join(';'), '-map', '[vout]', '-map', '[a]', '-t', total.toFixed(2),
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-r', String(FPS), '-g', String(FPS * 2),
     '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart', out);
   execFileSync('ffmpeg', args, { stdio: 'inherit' });
@@ -222,15 +205,14 @@ if (!track) console.log('⚠ music/ ফোল্ডারে ট্র্যা�
 fs.rmSync(WORK, { recursive: true, force: true });
 fs.mkdirSync(WORK, { recursive: true });
 const frames = [], durs = [];
-const f0 = `${WORK}/00-intro.jpg`; fs.writeFileSync(f0, await introFrame(items.length, recent)); frames.push(f0); durs.push(INTRO_SEC);
 for (let i = 0; i < items.length; i++) {
   const f = `${WORK}/${String(i + 1).padStart(2, '0')}-slide.jpg`;
-  fs.writeFileSync(f, await slideFrame(items[i].img, i + 1, items.length)); frames.push(f); durs.push(SLIDE_SEC);
+  fs.writeFileSync(f, await slideFrame(items[i].img)); frames.push(f); durs.push(SLIDE_SEC);
 }
 const fz = `${WORK}/99-outro.jpg`; fs.writeFileSync(fz, await outroFrame()); frames.push(fz); durs.push(OUTRO_SEC);
 
 const out = `${WORK}/reel.mp4`;
-const secs = renderVideo(frames, durs, track && track.file, out);
+const secs = renderVideo(frames, durs, track && track.file, out, items.length);
 const { caption, titleIdx } = buildCaption(items, track, st);
 console.log(`reel: ${items.length}টি স্লাইড, ${secs.toFixed(1)} সেকেন্ড, মিউজিক: ${track ? track.title : 'নেই'}, ${(fs.statSync(out).size / 1048576).toFixed(1)}MB`);
 console.log('\n--- ক্যাপশন ---\n' + caption);
