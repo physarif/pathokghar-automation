@@ -315,19 +315,27 @@ sh('git push');
 const imageUrl = `https://raw.githubusercontent.com/${REPO}/${BRANCH}/${imgPath}`;
 await waitPublic(imageUrl);
 
-let failed = false;
+let failed = false, anyOk = false;
 if (IG_ID && !state.ig.includes(book.link)) {
-  try { await postInstagram(imageUrl, igCaption); state.ig.push(book.link); console.log('Instagram ✓', book.title); await tryStory('Instagram', () => postInstagramStory(imageUrl)); }
+  try { await postInstagram(imageUrl, igCaption); state.ig.push(book.link); anyOk = true; console.log('Instagram ✓', book.title); await tryStory('Instagram', () => postInstagramStory(imageUrl)); }
   catch (e) { failed = true; console.error('Instagram ✗', e.message); }
 }
 if (FB_ID && !state.fb.includes(book.link)) {
-  try { await postFacebook(imageUrl, fbMessage); state.fb.push(book.link); console.log('Facebook ✓', book.title); await tryStory('Facebook', () => postFacebookStory(imageUrl)); }
+  try { await postFacebook(imageUrl, fbMessage); state.fb.push(book.link); anyOk = true; console.log('Facebook ✓', book.title); await tryStory('Facebook', () => postFacebookStory(imageUrl)); }
   catch (e) { failed = true; console.error('Facebook ✗', e.message); }
 }
 
 // অবস্থা সেভ করে commit
 fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2));
 sh(`git add ${STATE_FILE}`);
+// reel.mjs-এর জন্য: কোন ছবি কোন বইয়ের, আর কোনটি reel-এ গেছে (posted.json থেকে আলাদা ফাইল)
+if (anyOk) {
+  let history = [];
+  try { history = JSON.parse(fs.readFileSync('history.json', 'utf8')); } catch {}
+  history.push({ title: book.title, link: book.link, img: imgPath, at: new Date().toISOString(), reeled: false });
+  fs.writeFileSync('history.json', JSON.stringify(history.slice(-200), null, 2));
+  sh('git add history.json');
+}
 if (hasStaged()) { sh('git commit -m "update posted.json"'); sh('git push'); }
 
 if (failed) process.exit(1); // যেটা ব্যর্থ, পরের রানে ওই বইয়েই আবার চেষ্টা হবে
