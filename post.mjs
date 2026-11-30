@@ -250,7 +250,7 @@ if (!pending.length) { state = { ig: [], fb: [], random: true }; pending = books
 const partial = pending.find((b) => state.ig.includes(b.link) || state.fb.includes(b.link));
 const book = partial || (state.random ? pending[Math.floor(Math.random() * pending.length)] : pending[0]);
 
-const desc = clip(book.desc.replace(/\s+/g, ' ').trim(), 300);
+const desc = clip(book.desc.replace(/\s+/g, ' ').trim(), 500);
 const igCaption = [book.title, desc, book.link, HASHTAG].filter(Boolean).join('\n\n');
 const fbMessage = [book.title, desc, book.link, HASHTAG].filter(Boolean).join('\n\n');
 const shortLink = book.link.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
