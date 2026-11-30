@@ -14,7 +14,7 @@ const DRY_RUN = process.env.DRY_RUN === '1'; // শুধু ছবি ও ক�
 const REPO = process.env.GITHUB_REPOSITORY;  // owner/repo (Actions নিজেই দেয়)
 const BRANCH = process.env.GITHUB_REF_NAME || 'main';
 const STATE_FILE = 'posted.json';
-const HASHTAG = '#pathokghar #পাঠকঘর #বাংলাবই #banglabook #বইপড়ি';
+const HASHTAG = '#pathokghar #পাঠকঘর';
 const UA = { 'User-Agent': 'pathokghar-post-bot/1.0' };
 const W = 1080, H = 1350;
 
