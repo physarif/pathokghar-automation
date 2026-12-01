@@ -2,7 +2,7 @@
 // শুরুতে ৩ সেকেন্ডের intro: তিন কভারের পাখা + ক্যাপশনের শিরোনামই দুই লাইনে (প্রথম লাইন সাদা, দ্বিতীয় লাইন হলুদ) + নিচে পাঠক ঘর ও লিংক
 // প্রতি স্লাইড: গাঢ় নীল ব্যাকগ্রাউন্ডে মাঝখানে আসল কভার, নিচে মাঝখানে সাদা pathokghar.com ও তার নিচে হলুদ আন্ডারলাইন (ওপরে কোনো ব্র্যান্ড নেই)। history.json-এ cover না থাকলে পুরনো ছবি-স্লাইডে ফিরে যায়
 // বই ও কভার আসে সাইটের feed/books.xml থেকে; ব্যবহৃত বইয়ের তালিকা ও শেষ চালানোর সময় reel-state.json-এ; মিউজিক আসে music/ ফোল্ডার থেকে (fetch-music workflow একবার চালিয়ে)
-// workflow প্রতিদিন চলে, কিন্তু শেষ reel-এর ৪৪ ঘণ্টার মধ্যে হলে থেমে যায় (অর্থাৎ ২ দিন পর পর reel)। FORCE=1 দিলে অপেক্ষা না করে এখনই বানায়
+// workflow প্রতিদিন চলে, কিন্তু শেষ reel-এর ১৬ ঘণ্টার মধ্যে হলে থেমে যায় (অর্থাৎ দিনে একটি reel)। FORCE=1 দিলে অপেক্ষা না করে এখনই বানায়
 import fs from 'fs';
 import path from 'path';
 import { execFileSync, execSync } from 'child_process';
@@ -18,7 +18,7 @@ const DRY_RUN = process.env.DRY_RUN === '1';
 const FORCE = process.env.FORCE === '1';
 const REPO = process.env.GITHUB_REPOSITORY;
 const BRANCH = process.env.GITHUB_REF_NAME || 'main';
-const MAX_SLIDES = 8, MIN_SLIDES = 3, GAP_HOURS = 44; // সর্বোচ্চ স্লাইড; কমপক্ষে কত বই পেলে reel হবে; দুই reel-এর মধ্যে ন্যূনতম ব্যবধান (২ দিন = ৪৮ ঘণ্টা, চালানোর সময়ের হেরফের সামলাতে ৪৪)
+const MAX_SLIDES = 8, MIN_SLIDES = 3, GAP_HOURS = 16; // সর্বোচ্চ স্লাইড; কমপক্ষে কত বই পেলে reel হবে; দুই reel-এর মধ্যে ন্যূনতম ব্যবধান (প্রতিদিন ১টি = ২৪ ঘণ্টা, চালানোর সময়ের হেরফের সামলাতে ১৬)
 const W = 1080, H = 1920, IMG_W = 1080, IMG_H = 1350, IMG_Y = 380, IMG_PAD = 20; // ছবি প্রায় পুরো চওড়া (১০৪০px), ওপর থেকে ৩৮০px-এ নিচের দিকে
 const INTRO_SEC = 3, SLIDE_SEC = 6, OUTRO_SEC = 5, FADE = 0.25, FPS = 30;
 // স্লাইড লেআউট: মাঝখানে বড় কভার, নিচে মাঝখানে লিংক ও হলুদ আন্ডারলাইন
