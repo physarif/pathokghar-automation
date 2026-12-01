@@ -2,7 +2,7 @@
 // শুরুতে ৩ সেকেন্ডের intro: তিন কভারের পাখা + ক্যাপশনের শিরোনামই দুই লাইনে (প্রথম লাইন সাদা, দ্বিতীয় লাইন হলুদ) + নিচে পাঠক ঘর ও লিংক
 // প্রতি স্লাইড: গাঢ় নীল ব্যাকগ্রাউন্ডে মাঝখানে আসল কভার, নিচে মাঝখানে সাদা pathokghar.com ও তার নিচে হলুদ আন্ডারলাইন (ওপরে কোনো ব্র্যান্ড নেই)। history.json-এ cover না থাকলে পুরনো ছবি-স্লাইডে ফিরে যায়
 // বই ও কভার আসে সাইটের feed/books.xml থেকে; ব্যবহৃত বইয়ের তালিকা ও শেষ চালানোর সময় reel-state.json-এ; মিউজিক আসে music/ ফোল্ডার থেকে (fetch-music workflow একবার চালিয়ে)
-// workflow প্রতিদিন চলে, কিন্তু শেষ reel-এর ১৬ ঘণ্টার মধ্যে হলে থেমে যায় (অর্থাৎ দিনে একটি reel)। FORCE=1 দিলে অপেক্ষা না করে এখনই বানায়
+// প্রতিবার workflow চললেই একটি reel বানিয়ে পোস্ট হয় (সময়ের ব্যবধানের কোনো সীমা নেই; সময় ঠিক করে বাইরের scheduler)
 import fs from 'fs';
 import path from 'path';
 import { execFileSync, execSync } from 'child_process';
@@ -16,10 +16,9 @@ const IG_ID = process.env.IG_ACCOUNT_ID;
 const FB_ID = process.env.FB_PAGE_ID;
 const TOKEN = process.env.FB_PAGE_TOKEN;
 const DRY_RUN = process.env.DRY_RUN === '1';
-const FORCE = process.env.FORCE === '1';
 const REPO = process.env.GITHUB_REPOSITORY;
 const BRANCH = process.env.GITHUB_REF_NAME || 'main';
-const MAX_SLIDES = 6, MIN_SLIDES = 3, GAP_HOURS = 16; // সর্বোচ্চ স্লাইড; কমপক্ষে কত বই পেলে reel হবে; দুই reel-এর মধ্যে ন্যূনতম ব্যবধান (প্রতিদিন ১টি = ২৪ ঘণ্টা, চালানোর সময়ের হেরফের সামলাতে ১৬)
+const MAX_SLIDES = 6, MIN_SLIDES = 3; // সর্বোচ্চ স্লাইড; কমপক্ষে কত বই পেলে reel হবে
 const W = 1080, H = 1920, IMG_W = 1080, IMG_H = 1350, IMG_Y = 380, IMG_PAD = 20; // ছবি প্রায় পুরো চওড়া (১০৪০px), ওপর থেকে ৩৮০px-এ নিচের দিকে
 const INTRO_SEC = 3, SLIDE_SEC = 6, OUTRO_SEC = 5, FADE = 0.25, FPS = 30;
 // স্লাইড লেআউট: মাঝখানে বড় কভার, নিচে মাঝখানে লিংক ও হলুদ আন্ডারলাইন
@@ -356,10 +355,6 @@ if (!DRY_RUN && !IG_ID && !FB_ID) throw new Error('IG_ACCOUNT_ID বা FB_PAGE_
 if (!DRY_RUN && !TOKEN) throw new Error('FB_PAGE_TOKEN সেট নেই');
 
 const st = readJson(STATE_FILE, { lastTitle: -1, lastTrack: '', used: [], lastRun: '' });
-if (!DRY_RUN && !FORCE && st.lastRun) { // দুই reel-এর মধ্যে ২ দিনের ব্যবধান
-  const hrs = (Date.now() - Date.parse(st.lastRun)) / 3600000;
-  if (hrs < GAP_HOURS) { console.log(`reel হবে না: শেষ reel ${hrs.toFixed(1)} ঘণ্টা আগে, ব্যবধান কমপক্ষে ${GAP_HOURS} ঘণ্টা। (FORCE=1 দিলে এখনই হবে)`); process.exit(0); }
-}
 const history = readJson(HISTORY_FILE, []);
 let { items, reset } = await randomBooks(MAX_SLIDES, history, new Set(st.used || []));
 if (!items.length && DRY_RUN && fs.existsSync('images')) { // dry-run-এর শেষ ভরসা: images/ থেকে নমুনা (পুরনো লেআউট)
