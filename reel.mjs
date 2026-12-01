@@ -1,8 +1,8 @@
-// reel.mjs — গত ২ দিনে পোস্ট হওয়া বইগুলো (সর্বোচ্চ ৮টি) জুড়ে ৯:১৬ slide-video (Reel) বানিয়ে Instagram ও Facebook Page-এ পোস্ট
-// শুরুতে ৩ সেকেন্ডের intro: তিন কভারের পাখা + ক্যাপশনের শিরোনামই দুই লাইনে (প্রথম লাইন সাদা, দ্বিতীয় হলুদ) + নিচে পাঠক ঘর ও লিংক
+// reel.mjs — সব বইয়ের ভান্ডার (feed) থেকে র‍্যান্ডম ৮টি বই (একবার ব্যবহৃত বই তালিকায় থাকে, সব ফুরোলে নতুন চক্র) জুড়ে ৯:১৬ slide-video (Reel) বানিয়ে Instagram ও Facebook Page-এ পোস্ট
+// শুরুতে ৩ সেকেন্ডের intro: তিন কভারের পাখা + ক্যাপশনের শিরোনামই দুই লাইনে (প্রথম লাইন সাদা, দ্বিতীয় লাইন হলুদ) + নিচে পাঠক ঘর ও লিংক
 // প্রতি স্লাইড: গাঢ় নীল ব্যাকগ্রাউন্ডে মাঝখানে আসল কভার, নিচে মাঝখানে হলুদ পিলের ভেতর pathokghar.com (ওপরে কোনো ব্র্যান্ড নেই)। history.json-এ cover না থাকলে পুরনো ছবি-স্লাইডে ফিরে যায়
-// ছবি আসে images/ ফোল্ডার ও history.json থেকে (post.mjs লিখে রাখে); মিউজিক আসে music/ ফোল্ডার থেকে (fetch-music workflow একবার চালিয়ে)
-// চলে প্রতিদিন; ৮টি নতুন ছবি জমলেই reel হয় (অর্থাৎ ২ দিন পর পর)। FORCE=1 দিলে ৩টি হলেই হয়
+// বই ও কভার আসে সাইটের feed/books.xml থেকে; ব্যবহৃত বইয়ের তালিকা ও শেষ চালানোর সময় reel-state.json-এ; মিউজিক আসে music/ ফোল্ডার থেকে (fetch-music workflow একবার চালিয়ে)
+// workflow প্রতিদিন চলে, কিন্তু শেষ reel-এর ৪৪ ঘণ্টার মধ্যে হলে থেমে যায় (অর্থাৎ ২ দিন পর পর reel)। FORCE=1 দিলে অপেক্ষা না করে এখনই বানায়
 import fs from 'fs';
 import path from 'path';
 import { execFileSync, execSync } from 'child_process';
@@ -18,13 +18,13 @@ const DRY_RUN = process.env.DRY_RUN === '1';
 const FORCE = process.env.FORCE === '1';
 const REPO = process.env.GITHUB_REPOSITORY;
 const BRANCH = process.env.GITHUB_REF_NAME || 'main';
-const MAX_SLIDES = 8, NEED = FORCE ? 3 : 8;
+const MAX_SLIDES = 8, MIN_SLIDES = 3, GAP_HOURS = 44; // সর্বোচ্চ স্লাইড; কমপক্ষে কত বই পেলে reel হবে; দুই reel-এর মধ্যে ন্যূনতম ব্যবধান (২ দিন = ৪৮ ঘণ্টা, চালানোর সময়ের হেরফের সামলাতে ৪৪)
 const W = 1080, H = 1920, IMG_W = 1080, IMG_H = 1350, IMG_Y = 380, IMG_PAD = 20; // ছবি প্রায় পুরো চওড়া (১০৪০px), ওপর থেকে ৩৮০px-এ নিচের দিকে
 const INTRO_SEC = 3, SLIDE_SEC = 6, OUTRO_SEC = 5, FADE = 0.25, FPS = 30;
 // স্লাইড লেআউট: মাঝখানে বড় কভার, নিচে মাঝখানে হলুদ লিংক পিল
 const BG = '#111827';                                                 // ব্যাকগ্রাউন্ড (গাঢ় নীল)
 const COVER_TOP = 160, COVER_ZONE_H = 1340, COVER_MAX_W = 880;        // কভার এই বক্সে মাঝখানে বসে
-const PILL_TOP = 1565, PILL_H = 112, PILL_PAD = 64, LINK_SIZE = 46;   // নিচের হলুদ পিল: ওপরের দূরত্ব (ক্যাপশনের UI এড়াতে নিচ থেকে বেশ ওপরে), উচ্চতা, দুই পাশের ফাঁক, লেখার মাপ
+const PILL_TOP = 1585, PILL_H = 112, PILL_PAD = 64, LINK_SIZE = 46;   // নিচের হলুদ পিল: ওপরের দূরত্ব (ক্যাপশনের UI এড়াতে নিচ থেকে বেশ ওপরে), উচ্চতা, দুই পাশের ফাঁক, লেখার মাপ
 const PILL_COLOR = '#facc15', PILL_TEXT = '#3b2f00';                  // পিলের রঙ, ভেতরের লেখার রঙ
 const PROG_X = 36, PROG_Y = 30, PROG_H = 9, PROG_GAP = 12; // ওপরের স্টোরি-স্টাইল প্রোগ্রেস বার (ডেমো ১-এর মতো, ৩× স্কেলে)
 const HISTORY_FILE = 'history.json', STATE_FILE = 'reel-state.json';
@@ -53,7 +53,7 @@ const readJson = (f, dflt) => { try { return JSON.parse(fs.readFileSync(f, 'utf8
 
 // ── ক্যাপশন: ১২টি টাইটেল ঘুরে ঘুরে ({n} = বইয়ের সংখ্যা) ──
 const TITLES = [
-  'গত দুই দিনের {n}টি বই, আপনার তালিকায় কোনটা আছে? 📚',
+  '{n}টি বই, আপনার তালিকায় কোনটা আছে? 📚',
   'কোন বইটা আগে পড়বেন? কমেন্টে জানান 👇',
   'এই বইগুলোর কোনটা আপনি পড়েছেন?',
   'পড়ার মতো বই খুঁজছেন? এখান থেকে বেছে নিন',
@@ -61,10 +61,10 @@ const TITLES = [
   'যে বইগুলো আপনার শেলফে থাকা উচিত',
   'ঘুমানোর আগে ১০ পাতা, এই {n}টির যেকোনো একটা 🌙',
   'পরের বই কী পড়বেন ভাবছেন? এই তালিকা আপনার জন্য',
-  'ক্লাসিক থেকে আধুনিক, দুই দিনের নতুন সংগ্রহ ✨',
+  'ক্লাসিক থেকে আধুনিক, বাছাই করা {n}টি বই ✨',
   'বইয়ের ঘ্রাণে ভরা একটা সন্ধ্যা ☕📖',
   'যে বন্ধু বই ভালোবাসে, তাকে ট্যাগ করুন 🏷️',
-  'এই সপ্তাহের পড়ার তালিকা এখানেই',
+  'আপনার পরের প্রিয় বইটা হয়তো এখানেই আছে 💛',
 ];
 const FIXED_TAGS = ['#পাঠকঘর', '#pathokghar', '#বাংলাবই', '#বইপ্রেমী'];
 const TAG_POOL = ['#বইপড়ি', '#bookstagram', '#bengalibooks', '#বইরিভিউ', '#বইয়েরজগৎ', '#bookworm', '#readingtime', '#বাংলাসাহিত্য'];
@@ -311,50 +311,50 @@ function parseFeed(xml) {
     return { title: xtag(b, 'title'), link: xtag(b, 'link'), desc: xtag(b, 'description').replace(/\s+/g, ' ').trim(), cover: enc ? unescapeXml(enc[1]) : '' };
   }).filter((x) => x.title && x.cover);
 }
-async function randomBooks(n, hist) {
+const bookKey = (b) => b.link || b.title;
+async function randomBooks(n, hist, used) {
   let pool = [];
   try {
     const r = await fetch(FEED_URL, { headers: { 'User-Agent': 'pathokghar-post-bot/1.0' } });
     if (r.ok) pool = parseFeed(await r.text());
     else console.log(`⚠ feed HTTP ${r.status}`);
   } catch (e) { console.log('⚠ feed আনা যায়নি:', e.message); }
-  if (pool.length < n) pool = pool.concat(hist.filter((h) => h.cover && !pool.some((p) => p.link === h.link)));
-  pool.sort(() => Math.random() - 0.5);
-  const out = [];
-  for (const b of pool) { // কভার ডাউনলোড না হলে পরেরটা
-    if (out.length >= n) break;
+  if (pool.length < n) pool = pool.concat(hist.filter((h) => h.cover && h.link && !pool.some((p) => p.link === h.link)));
+  const shuffle = (a) => a.sort(() => Math.random() - 0.5);
+  const fresh = shuffle(pool.filter((b) => !used.has(bookKey(b))));
+  const freshKeys = new Set(fresh.map(bookKey));
+  // নতুন (অব্যবহৃত) বই আগে; ৮টির কম পড়লে ব্যবহৃতগুলো থেকে ভরে নতুন চক্র শুরু
+  const cands = fresh.concat(shuffle(pool.filter((b) => !freshKeys.has(bookKey(b)))));
+  const items = [];
+  for (const b of cands) { // কভার ডাউনলোড না হলে পরেরটা
+    if (items.length >= n) break;
     const buf = await fetchCover(b.cover);
-    if (buf) out.push({ ...b, coverBuf: buf, reeled: false });
+    if (buf) items.push({ ...b, coverBuf: buf });
   }
-  console.log(`dry-run: ${pool.length}টি বই থেকে র‍্যান্ডম ${out.length}টি নেওয়া হলো`);
-  return out;
+  const reset = items.some((b) => !freshKeys.has(bookKey(b)));
+  console.log(`${pool.length}টি বইয়ের মধ্যে অব্যবহৃত ${fresh.length}টি; র‍্যান্ডম ${items.length}টি নেওয়া হলো${reset ? ' (সব বই ব্যবহার হয়ে গেছে, নতুন চক্র শুরু)' : ''}`);
+  return { items, reset };
 }
 
 // ── main ──
 if (!DRY_RUN && !IG_ID && !FB_ID) throw new Error('IG_ACCOUNT_ID বা FB_PAGE_ID কিছুই সেট নেই');
 if (!DRY_RUN && !TOKEN) throw new Error('FB_PAGE_TOKEN সেট নেই');
 
-const history = readJson(HISTORY_FILE, []);
-let pending, recent = true;
-if (DRY_RUN) { // dry-run: ইতিহাস যাই থাকুক, র‍্যান্ডম ৮টি বই থেকে
-  pending = await randomBooks(MAX_SLIDES, history);
-  if (!pending.length && fs.existsSync('images')) { // শেষ ভরসা: images/ থেকে নমুনা (পুরনো লেআউট)
-    pending = fs.readdirSync('images').filter((f) => /\.jpg$/.test(f) && f !== 'preview.jpg').sort().slice(-MAX_SLIDES)
-      .map((f) => ({ title: `(নমুনা) ${f}`, img: path.join('images', f), reeled: false }));
-    console.log('dry-run: feed/history থেকে কিছু মেলেনি, images/ থেকে নমুনা নেওয়া হলো');
-  }
-} else {
-  pending = history.filter((h) => !h.reeled && fs.existsSync(h.img));
-  if (pending.length < NEED) {
-    console.log(`reel হবে না: নতুন ছবি ${pending.length}টি, দরকার ${NEED}টি। (FORCE=1 দিলে ${3}টি হলেই হয়)`);
-    process.exit(0);
-  }
+const st = readJson(STATE_FILE, { lastTitle: -1, lastTrack: '', used: [], lastRun: '' });
+if (!DRY_RUN && !FORCE && st.lastRun) { // দুই reel-এর মধ্যে ২ দিনের ব্যবধান
+  const hrs = (Date.now() - Date.parse(st.lastRun)) / 3600000;
+  if (hrs < GAP_HOURS) { console.log(`reel হবে না: শেষ reel ${hrs.toFixed(1)} ঘণ্টা আগে, ব্যবধান কমপক্ষে ${GAP_HOURS} ঘণ্টা। (FORCE=1 দিলে এখনই হবে)`); process.exit(0); }
 }
-if (!pending.length) { console.log('কোনো ছবি নেই'); process.exit(0); }
-const items = pending.slice(-MAX_SLIDES);
+const history = readJson(HISTORY_FILE, []);
+let { items, reset } = await randomBooks(MAX_SLIDES, history, new Set(st.used || []));
+if (!items.length && DRY_RUN && fs.existsSync('images')) { // dry-run-এর শেষ ভরসা: images/ থেকে নমুনা (পুরনো লেআউট)
+  items = fs.readdirSync('images').filter((f) => /\.jpg$/.test(f) && f !== 'preview.jpg').sort().slice(-MAX_SLIDES)
+    .map((f) => ({ title: `(নমুনা) ${f}`, img: path.join('images', f) }));
+  console.log('dry-run: feed/history থেকে কিছু মেলেনি, images/ থেকে নমুনা নেওয়া হলো');
+}
+if (items.length < MIN_SLIDES && !(DRY_RUN && items.length)) { console.log(`reel হবে না: কভারসহ বই মিলল ${items.length}টি, দরকার কমপক্ষে ${MIN_SLIDES}টি`); process.exit(0); }
 
 const credits = readJson('music/credits.json', []).filter((c) => fs.existsSync(c.file));
-const st = readJson(STATE_FILE, { lastTitle: -1, lastTrack: '' });
 const pool = credits.filter((c) => c.file !== st.lastTrack);
 const track = credits.length ? pick(pool.length ? pool : credits) : null;
 const titleIdx = pickTitleIdx(st); // ক্যাপশন ও intro একই শিরোনাম পায়
@@ -420,11 +420,11 @@ if (FB_ID) {
   catch (e) { failed = true; console.error('Facebook Reel ✗', e.message); }
 }
 
-if (ok) { // অন্তত একটিতে গেলে ছবিগুলো "reel-এ ব্যবহৃত" ধরা হয় (আবার পোস্ট করলে প্রথমটিতে ডুপ্লিকেট হতো)
-  const used = new Set(pending.map((p) => p.img));
-  fs.writeFileSync(HISTORY_FILE, JSON.stringify(history.map((h) => (used.has(h.img) ? { ...h, reeled: true } : h)), null, 2));
-  fs.writeFileSync(STATE_FILE, JSON.stringify({ lastTitle: titleIdx, lastTrack: track ? track.file : '' }, null, 2));
-  sh(`git add ${HISTORY_FILE} ${STATE_FILE}`);
+if (ok) { // অন্তত একটিতে গেলে বইগুলো "ব্যবহৃত" তালিকায় ওঠে, আর শেষ চালানোর সময় লেখা হয়
+  const keys = items.map(bookKey);
+  const usedNext = reset ? keys : [...new Set([...(st.used || []), ...keys])];
+  fs.writeFileSync(STATE_FILE, JSON.stringify({ lastTitle: titleIdx, lastTrack: track ? track.file : '', used: usedNext, lastRun: new Date().toISOString() }, null, 2));
+  sh(`git add ${STATE_FILE}`);
   if (hasStaged()) { sh('git commit -m "update reel state"'); push(); }
 }
 if (failed) process.exit(1);
