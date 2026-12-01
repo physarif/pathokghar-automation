@@ -4,6 +4,7 @@ import fs from 'fs';
 import crypto from 'crypto';
 import { execSync } from 'child_process';
 import sharp from 'sharp';
+import { tgEnabled, tgPhoto } from './tg.mjs';
 
 const FEED_URL = process.env.BOOKS_FEED_URL || 'https://pathokghar.com/feed/books.xml';
 const GRAPH = `https://graph.facebook.com/${process.env.GRAPH_VERSION || 'v27.0'}`;
@@ -210,7 +211,7 @@ function loadState() {
   let s = {};
   if (fs.existsSync(STATE_FILE)) { try { s = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); } catch {} }
   if (Array.isArray(s)) s = { ig: s, fb: s };
-  return { ig: s.ig || [], fb: s.fb || [], random: !!s.random };
+  return { ig: s.ig || [], fb: s.fb || [], tg: s.tg || [], random: !!s.random };
 }
 
 // ── Graph API ──
@@ -276,7 +277,7 @@ if (!books.length) throw new Error('feed-এ কোনো বই নেই');
 let state = loadState();
 const isDone = (b) => (!IG_ID || state.ig.includes(b.link)) && (!FB_ID || state.fb.includes(b.link));
 let pending = books.filter((b) => !isDone(b));
-if (!pending.length) { state = { ig: [], fb: [], random: true }; pending = books; console.log('সব বই পোস্ট হয়েছে, নতুন চক্র শুরু (র‍্যান্ডম)'); }
+if (!pending.length) { state = { ig: [], fb: [], tg: [], random: true }; pending = books; console.log('সব বই পোস্ট হয়েছে, নতুন চক্র শুরু (র‍্যান্ডম)'); }
 // আগের রানে একটি প্ল্যাটফর্মে ব্যর্থ হলে ওই বইয়েই আবার চেষ্টা; নইলে প্রথম চক্রে ক্রমানুসারে, পরের চক্রগুলোতে র‍্যান্ডম
 const partial = pending.find((b) => state.ig.includes(b.link) || state.fb.includes(b.link));
 const book = partial || (state.random ? pending[Math.floor(Math.random() * pending.length)] : pending[0]);
@@ -323,6 +324,10 @@ if (IG_ID && !state.ig.includes(book.link)) {
 if (FB_ID && !state.fb.includes(book.link)) {
   try { await postFacebook(imageUrl, fbMessage); state.fb.push(book.link); anyOk = true; console.log('Facebook ✓', book.title); await tryStory('Facebook', () => postFacebookStory(imageUrl)); }
   catch (e) { failed = true; console.error('Facebook ✗', e.message); }
+}
+if (tgEnabled && !state.tg.includes(book.link)) { // Telegram channel (ব্যর্থ হলেও বাকি কিছুতে প্রভাব নেই)
+  try { await tgPhoto(image, fbMessage); state.tg.push(book.link); console.log('Telegram ✓', book.title); }
+  catch (e) { console.error('Telegram ✗', e.message); }
 }
 
 // অবস্থা সেভ করে commit
