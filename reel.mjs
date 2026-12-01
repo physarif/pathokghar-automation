@@ -1,5 +1,5 @@
 // reel.mjs — গত ২ দিনে পোস্ট হওয়া বইগুলো (সর্বোচ্চ ৮টি) জুড়ে ৯:১৬ slide-video (Reel) বানিয়ে Instagram ও Facebook Page-এ পোস্ট
-// প্রতি স্লাইড (ডিজাইন ৬): গাঢ় নীল ব্যাকগ্রাউন্ডে সবচেয়ে বড় আসল কভার + নিচে হলুদ পিল বার (বামে "পাঠক ঘর", ডানে pathokghar.com)। history.json-এ cover না থাকলে পুরনো ছবি-স্লাইডে ফিরে যায়
+// প্রতি স্লাইড (ডিজাইন ৬): গাঢ় নীল ব্যাকগ্রাউন্ডে সবচেয়ে বড় আসল কভার + নিচে একেবারে তলায় পুরো চওড়া হলুদ ব্যান্ড (বামে "পাঠক ঘর", ডানে pathokghar.com)। history.json-এ cover না থাকলে পুরনো ছবি-স্লাইডে ফিরে যায়
 // ছবি আসে images/ ফোল্ডার ও history.json থেকে (post.mjs লিখে রাখে); মিউজিক আসে music/ ফোল্ডার থেকে (fetch-music workflow একবার চালিয়ে)
 // চলে প্রতিদিন; ৮টি নতুন ছবি জমলেই reel হয় (অর্থাৎ ২ দিন পর পর)। FORCE=1 দিলে ৩টি হলেই হয়
 import fs from 'fs';
@@ -19,12 +19,12 @@ const REPO = process.env.GITHUB_REPOSITORY;
 const BRANCH = process.env.GITHUB_REF_NAME || 'main';
 const MAX_SLIDES = 8, NEED = FORCE ? 3 : 8;
 const W = 1080, H = 1920, IMG_W = 1080, IMG_H = 1350, IMG_Y = 380, IMG_PAD = 20; // ছবি প্রায় পুরো চওড়া (১০৪০px), ওপর থেকে ৩৮০px-এ নিচের দিকে
-const SLIDE_SEC = 4, OUTRO_SEC = 2.6, FADE = 0.25, FPS = 30;
-// ডিজাইন ৬ লেআউট: বড় কভার + নিচে হলুদ পিল বার
+const SLIDE_SEC = 8, OUTRO_SEC = 7, FADE = 0.25, FPS = 30;
+// ডিজাইন ৬ লেআউট: বড় কভার + নিচে পুরো চওড়া হলুদ ব্যান্ড
 const BG = '#111827';                                                 // ব্যাকগ্রাউন্ড (গাঢ় নীল)
 const COVER_TOP = 170, COVER_ZONE_H = 1480, COVER_MAX_W = 864;        // কভার এই বক্সে (চওড়া ৮০%) মাঝখানে বসে
-const PILL_H = 134, PILL_SIDE = 76, PILL_BOTTOM = 1843;               // পিল বার: উচ্চতা, দুই পাশের ফাঁক, নিচের কিনারার y (ওপরে তুলতে PILL_BOTTOM কমাও)
-const PILL_BG = '#facc15', PILL_FG = '#3b2f00', PILL_PAD = 48;        // পিলের রঙ ও ভেতরের ফাঁক
+const BAND_H = 180, BAND_PAD = 76;                                    // নিচের পুরো চওড়া ব্যান্ড: উচ্চতা, দুই পাশের ভেতরের ফাঁক (ফ্রেমের একেবারে নিচে বসে)
+const PILL_BG = '#facc15', PILL_FG = '#3b2f00';                       // ব্যান্ডের রঙ ও লেখার রঙ
 const PROG_X = 36, PROG_Y = 54, PROG_H = 9, PROG_GAP = 12; // ওপরের স্টোরি-স্টাইল প্রোগ্রেস বার (ডেমো ১-এর মতো, ৩× স্কেলে)
 const HISTORY_FILE = 'history.json', STATE_FILE = 'reel-state.json';
 const WORK = process.env.REEL_WORK || 'reel-work';
@@ -116,26 +116,58 @@ async function fetchCover(url) {
   } catch { return null; }
 }
 
-// ডিজাইন ৬ স্লাইড: গাঢ় ব্যাকগ্রাউন্ড + বড় আসল কভার (গোল কোণ) + নিচে হলুদ পিল বার
+// ডিজাইন ৬ স্লাইড: গাঢ় ব্যাকগ্রাউন্ড + বড় আসল কভার (গোল কোণ) + নিচে পুরো চওড়া হলুদ ব্যান্ড
 async function coverSlide(coverBuf) {
   const fg = await sharp(coverBuf).resize(COVER_MAX_W, COVER_ZONE_H, { fit: 'inside' }).ensureAlpha().toBuffer({ resolveWithObject: true });
   const cw = fg.info.width, ch = fg.info.height, RX = 14;
   const rounded = await sharp(fg.data).composite([{ input: Buffer.from(`<svg width="${cw}" height="${ch}"><rect width="${cw}" height="${ch}" rx="${RX}" fill="#fff"/></svg>`), blend: 'dest-in' }]).png().toBuffer();
   const left = Math.round((W - cw) / 2), top = COVER_TOP + Math.round((COVER_ZONE_H - ch) / 2);
-  const PW = W - 2 * PILL_SIDE, PY = PILL_BOTTOM - PILL_H;
-  const pill = Buffer.from(`<svg width="${PW}" height="${PILL_H}"><rect width="${PW}" height="${PILL_H}" rx="${PILL_H / 2}" fill="${PILL_BG}"/></svg>`);
+  const BY = H - BAND_H;
+  const band = Buffer.from(`<svg width="${W}" height="${BAND_H}"><rect width="${W}" height="${BAND_H}" fill="${PILL_BG}"/></svg>`);
   const fl = await T('পাঠক ঘর', { font: `${F_BOLD} 54`, color: PILL_FG, width: 500, wrap: 'none' });
   const fr = await T('pathokghar.com', { font: `${F_LATIN} 40`, color: PILL_FG, width: 600, wrap: 'none' });
   return sharp({ create: { width: W, height: H, channels: 3, background: BG } }).composite([
     { input: rounded, left, top },
-    { input: pill, left: PILL_SIDE, top: PY },
-    { input: fl.input, left: PILL_SIDE + PILL_PAD, top: PY + Math.round((PILL_H - fl.h) / 2) },
-    { input: fr.input, left: W - PILL_SIDE - PILL_PAD - fr.w, top: PY + Math.round((PILL_H - fr.h) / 2) },
+    { input: band, left: 0, top: BY },
+    { input: fl.input, left: BAND_PAD, top: BY + Math.round((BAND_H - fl.h) / 2) },
+    { input: fr.input, left: W - BAND_PAD - fr.w, top: BY + Math.round((BAND_H - fr.h) / 2) },
   ]).jpeg({ quality: 92 }).toBuffer();
 }
 
-// শেষের স্লাইড (ডেমো ১): নীল গ্রেডিয়েন্টে "আরও বই পড়ুন / পাঠক ঘর / pathokghar.com"
-async function outroFrame() {
+// শেষের স্লাইড (ডিজাইন ৩): তিনটি কভার পাখার মতো সাজানো + "আরও বই পড়ুন" + "পাঠক ঘর" + নিচে হলুদ লিংক পিল
+const OUT_COVER_W = 367, OUT_COVER_H = 550, OUT_ANGLE = 9;
+async function fanCover(buf, border) {
+  const bw = border ? 8 : 0;
+  let img = await sharp(buf).resize(OUT_COVER_W - 2 * bw, OUT_COVER_H - 2 * bw, { fit: 'inside' }).toBuffer();
+  if (bw) img = await sharp(img).extend({ top: bw, bottom: bw, left: bw, right: bw, background: '#fff4e0' }).toBuffer();
+  const m = await sharp(img).metadata(), w = m.width, h = m.height;
+  return { img: await sharp(img).ensureAlpha().composite([{ input: Buffer.from(`<svg width="${w}" height="${h}"><rect width="${w}" height="${h}" rx="12" fill="#fff"/></svg>`), blend: 'dest-in' }]).png().toBuffer(), w, h };
+}
+async function outroFrame(covers) {
+  if (!covers.length) return outroFrameLegacy();
+  const pool = covers.slice().sort(() => Math.random() - 0.5).slice(0, 3);
+  // [কভার, কেন্দ্র x, কেন্দ্র y, কোণ, বর্ডার]: প্রথমে পেছনের দুটি, শেষে সামনের মাঝেরটি
+  const slots = pool.length >= 3 ? [[pool[0], 0.34, 0.12, -OUT_ANGLE, 0], [pool[1], 0.66, 0.12, OUT_ANGLE, 0], [pool[2], 0.5, 0.09, 0, 1]]
+    : pool.length === 2 ? [[pool[0], 0.38, 0.11, -OUT_ANGLE, 0], [pool[1], 0.5, 0.09, 0, 1]] : [[pool[0], 0.5, 0.09, 0, 1]];
+  const layers = [];
+  for (const [buf, cx, ty, ang, border] of slots) {
+    const c = await fanCover(buf, border);
+    const r = await sharp(c.img).rotate(ang, { background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer({ resolveWithObject: true });
+    layers.push({ input: r.data, left: Math.round(W * cx - r.info.width / 2), top: Math.round(H * ty + c.h / 2 - r.info.height / 2) });
+  }
+  const a = await T('আরও বই পড়ুন', { font: `${F_REG} 54`, color: '#cbd5e1', width: 900, align: 'centre' });
+  const b = await T('পাঠক ঘর', { font: `${F_BOLD} 150`, color: '#facc15', width: 900, align: 'centre' });
+  const c = await T('pathokghar.com', { font: `${F_LATIN} 44`, color: '#3b2f00', width: 700, wrap: 'none' });
+  const PW = c.w + 120, PH = 120, PY = 1786 - PH, ay = Math.round(H * 0.55);
+  const pill = Buffer.from(`<svg width="${PW}" height="${PH}"><rect width="${PW}" height="${PH}" rx="${PH / 2}" fill="#facc15"/></svg>`);
+  return sharp({ create: { width: W, height: H, channels: 3, background: '#111827' } }).composite([
+    ...layers, centered(a, ay), centered(b, ay + a.h + 8),
+    { input: pill, left: Math.round((W - PW) / 2), top: PY }, { input: c.input, left: Math.round((W - c.w) / 2), top: PY + Math.round((PH - c.h) / 2) },
+  ]).jpeg({ quality: 92 }).toBuffer();
+}
+
+// পুরনো শেষের স্লাইড (fallback — কোনো কভার না থাকলে): নীল গ্রেডিয়েন্টে "আরও বই পড়ুন / পাঠক ঘর / pathokghar.com"
+async function outroFrameLegacy() {
   const bg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b57d0"/><stop offset="1" stop-color="#0b2a5b"/></linearGradient></defs><rect width="${W}" height="${H}" fill="url(#g)"/></svg>`);
   const a = await T('আরও বই পড়ুন', { font: `${F_REG} 60`, color: '#dbe6fb', width: 900, align: 'centre' });
   const b = await T('পাঠক ঘর', { font: `${F_BOLD} 180`, color: '#facc15', width: 900, align: 'centre' });
@@ -284,12 +316,14 @@ if (!track) console.log('⚠ music/ ফোল্ডারে ট্র্যা�
 fs.rmSync(WORK, { recursive: true, force: true });
 fs.mkdirSync(WORK, { recursive: true });
 const frames = [], durs = [];
+const outroCovers = [];
 for (let i = 0; i < items.length; i++) {
   const nn = String(i + 1).padStart(2, '0'), it = items[i];
   const why = it.coverBuf ? '' : !it.cover ? 'history.json-এ cover নেই' : '';
   const coverBuf = it.coverBuf || (!why ? await fetchCover(it.cover) : null);
   console.log(`স্লাইড ${nn}: ${coverBuf ? 'নতুন লেআউট ✓' : 'পুরনো লেআউট (' + (why || 'কভার ডাউনলোড হয়নি') + ')'} — ${it.title}`);
   if (coverBuf) { // ডিজাইন ৬: বড় কভার + হলুদ পিল বার
+    outroCovers.push(coverBuf);
     const f = `${WORK}/${nn}-slide.jpg`;
     fs.writeFileSync(f, await coverSlide(coverBuf)); frames.push(f);
   } else { // fallback: পুরনো ছবি-স্লাইড
@@ -298,7 +332,7 @@ for (let i = 0; i < items.length; i++) {
   }
   durs.push(SLIDE_SEC);
 }
-const fz = `${WORK}/99-outro.jpg`; fs.writeFileSync(fz, await outroFrame()); frames.push(fz); durs.push(OUTRO_SEC);
+const fz = `${WORK}/99-outro.jpg`; fs.writeFileSync(fz, await outroFrame(outroCovers)); frames.push(fz); durs.push(OUTRO_SEC);
 
 const out = `${WORK}/reel.mp4`;
 const secs = renderVideo(frames, durs, track && track.file, out, items.length);
