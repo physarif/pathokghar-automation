@@ -1,5 +1,5 @@
 // reel.mjs — গত ২ দিনে পোস্ট হওয়া বইগুলো (সর্বোচ্চ ৮টি) জুড়ে ৯:১৬ slide-video (Reel) বানিয়ে Instagram ও Facebook Page-এ পোস্ট
-// প্রতি স্লাইড (ডিজাইন ৬): গাঢ় নীল ব্যাকগ্রাউন্ডে সবচেয়ে বড় আসল কভার + নিচে একেবারে তলায় পুরো চওড়া হলুদ ব্যান্ড (বামে "পাঠক ঘর", ডানে pathokghar.com)। history.json-এ cover না থাকলে পুরনো ছবি-স্লাইডে ফিরে যায়
+// প্রতি স্লাইড: গাঢ় নীল ব্যাকগ্রাউন্ডে মাঝখানে আসল কভার, বাম কিনারায় উল্লম্বে হলুদ "পাঠক ঘর", ডান কিনারায় উল্লম্বে সাদা pathokghar.com। history.json-এ cover না থাকলে পুরনো ছবি-স্লাইডে ফিরে যায়
 // ছবি আসে images/ ফোল্ডার ও history.json থেকে (post.mjs লিখে রাখে); মিউজিক আসে music/ ফোল্ডার থেকে (fetch-music workflow একবার চালিয়ে)
 // চলে প্রতিদিন; ৮টি নতুন ছবি জমলেই reel হয় (অর্থাৎ ২ দিন পর পর)। FORCE=1 দিলে ৩টি হলেই হয়
 import fs from 'fs';
@@ -20,11 +20,11 @@ const BRANCH = process.env.GITHUB_REF_NAME || 'main';
 const MAX_SLIDES = 8, NEED = FORCE ? 3 : 8;
 const W = 1080, H = 1920, IMG_W = 1080, IMG_H = 1350, IMG_Y = 380, IMG_PAD = 20; // ছবি প্রায় পুরো চওড়া (১০৪০px), ওপর থেকে ৩৮০px-এ নিচের দিকে
 const SLIDE_SEC = 8, OUTRO_SEC = 7, FADE = 0.25, FPS = 30;
-// ডিজাইন ৬ লেআউট: বড় কভার + নিচে পুরো চওড়া হলুদ ব্যান্ড
+// স্লাইড লেআউট: মাঝখানে কভার (চওড়ায় ৭০%), দুই কিনারায় উল্লম্ব লেখা
 const BG = '#111827';                                                 // ব্যাকগ্রাউন্ড (গাঢ় নীল)
-const COVER_TOP = 170, COVER_ZONE_H = 1480, COVER_MAX_W = 864;        // কভার এই বক্সে (চওড়া ৮০%) মাঝখানে বসে
-const BAND_H = 180, BAND_PAD = 76;                                    // নিচের পুরো চওড়া ব্যান্ড: উচ্চতা, দুই পাশের ভেতরের ফাঁক (ফ্রেমের একেবারে নিচে বসে)
-const PILL_BG = '#facc15', PILL_FG = '#3b2f00';                       // ব্যান্ডের রঙ ও লেখার রঙ
+const COVER_TOP = 120, COVER_ZONE_H = 1680, COVER_MAX_W = 756;        // কভার এই বক্সে ফ্রেমের মাঝখানে বসে
+const SIDE_MARGIN = 28, BRAND_SIZE = 58, LINK_SIZE = 44;              // কিনারা থেকে দূরত্ব, লেখার মাপ
+const BRAND_COLOR = '#facc15', LINK_COLOR = '#ffffff';                // পাঠক ঘরের রঙ, লিংকের রঙ
 const PROG_X = 36, PROG_Y = 30, PROG_H = 9, PROG_GAP = 12; // ওপরের স্টোরি-স্টাইল প্রোগ্রেস বার (ডেমো ১-এর মতো, ৩× স্কেলে)
 const HISTORY_FILE = 'history.json', STATE_FILE = 'reel-state.json';
 const WORK = process.env.REEL_WORK || 'reel-work';
@@ -116,21 +116,23 @@ async function fetchCover(url) {
   } catch { return null; }
 }
 
-// ডিজাইন ৬ স্লাইড: গাঢ় ব্যাকগ্রাউন্ড + বড় আসল কভার (গোল কোণ) + নিচে পুরো চওড়া হলুদ ব্যান্ড
+// স্লাইড: গাঢ় ব্যাকগ্রাউন্ড + মাঝখানে আসল কভার (গোল কোণ) + বাম কিনারায় উল্লম্ব "পাঠক ঘর" (নিচ থেকে ওপরে পড়া) + ডান কিনারায় উল্লম্ব লিংক (ওপর থেকে নিচে পড়া)
 async function coverSlide(coverBuf) {
   const fg = await sharp(coverBuf).resize(COVER_MAX_W, COVER_ZONE_H, { fit: 'inside' }).ensureAlpha().toBuffer({ resolveWithObject: true });
   const cw = fg.info.width, ch = fg.info.height, RX = 14;
   const rounded = await sharp(fg.data).composite([{ input: Buffer.from(`<svg width="${cw}" height="${ch}"><rect width="${cw}" height="${ch}" rx="${RX}" fill="#fff"/></svg>`), blend: 'dest-in' }]).png().toBuffer();
   const left = Math.round((W - cw) / 2), top = COVER_TOP + Math.round((COVER_ZONE_H - ch) / 2);
-  const BY = H - BAND_H;
-  const band = Buffer.from(`<svg width="${W}" height="${BAND_H}"><rect width="${W}" height="${BAND_H}" fill="${PILL_BG}"/></svg>`);
-  const fl = await T('পাঠক ঘর', { font: `${F_BOLD} 54`, color: PILL_FG, width: 500, wrap: 'none' });
-  const fr = await T('pathokghar.com', { font: `${F_LATIN} 40`, color: PILL_FG, width: 600, wrap: 'none' });
+  const vt = async (txt, font, color, deg, wrap) => { // অনুভূমিক লেখা বানিয়ে ঘোরানো
+    const t = await T(txt, { font, color, width: 900, wrap: 'none' });
+    const r = await sharp(t.input).rotate(deg, { background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer({ resolveWithObject: true });
+    return { input: r.data, w: r.info.width, h: r.info.height };
+  };
+  const brand = await vt('পাঠক ঘর', `${F_BOLD} ${BRAND_SIZE}`, BRAND_COLOR, -90);   // নিচ থেকে ওপরে
+  const link = await vt('pathokghar.com', `${F_LATIN} ${LINK_SIZE}`, LINK_COLOR, 90); // ওপর থেকে নিচে
   return sharp({ create: { width: W, height: H, channels: 3, background: BG } }).composite([
     { input: rounded, left, top },
-    { input: band, left: 0, top: BY },
-    { input: fl.input, left: BAND_PAD, top: BY + Math.round((BAND_H - fl.h) / 2) },
-    { input: fr.input, left: W - BAND_PAD - fr.w, top: BY + Math.round((BAND_H - fr.h) / 2) },
+    { input: brand.input, left: SIDE_MARGIN, top: Math.round((H - brand.h) / 2) },
+    { input: link.input, left: W - SIDE_MARGIN - link.w, top: Math.round((H - link.h) / 2) },
   ]).jpeg({ quality: 92 }).toBuffer();
 }
 
