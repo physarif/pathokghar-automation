@@ -23,8 +23,8 @@ const W = 1080, H = 1920, IMG_W = 1080, IMG_H = 1350, IMG_Y = 380, IMG_PAD = 20;
 const INTRO_SEC = 3, SLIDE_SEC = 6, OUTRO_SEC = 5, FADE = 0.25, FPS = 30;
 // স্লাইড লেআউট: মাঝখানে বড় কভার, নিচে মাঝখানে হলুদ লিংক পিল
 const BG = '#111827';                                                 // ব্যাকগ্রাউন্ড (গাঢ় নীল)
-const COVER_TOP = 110, COVER_ZONE_H = 1340, COVER_MAX_W = 880;        // কভার এই বক্সে মাঝখানে বসে
-const PILL_TOP = 1530, PILL_H = 112, PILL_PAD = 64, LINK_SIZE = 46;   // নিচের হলুদ পিল: ওপরের দূরত্ব (ক্যাপশনের UI এড়াতে নিচ থেকে বেশ ওপরে), উচ্চতা, দুই পাশের ফাঁক, লেখার মাপ
+const COVER_TOP = 160, COVER_ZONE_H = 1340, COVER_MAX_W = 880;        // কভার এই বক্সে মাঝখানে বসে
+const PILL_TOP = 1565, PILL_H = 112, PILL_PAD = 64, LINK_SIZE = 46;   // নিচের হলুদ পিল: ওপরের দূরত্ব (ক্যাপশনের UI এড়াতে নিচ থেকে বেশ ওপরে), উচ্চতা, দুই পাশের ফাঁক, লেখার মাপ
 const PILL_COLOR = '#facc15', PILL_TEXT = '#3b2f00';                  // পিলের রঙ, ভেতরের লেখার রঙ
 const PROG_X = 36, PROG_Y = 30, PROG_H = 9, PROG_GAP = 12; // ওপরের স্টোরি-স্টাইল প্রোগ্রেস বার (ডেমো ১-এর মতো, ৩× স্কেলে)
 const HISTORY_FILE = 'history.json', STATE_FILE = 'reel-state.json';
