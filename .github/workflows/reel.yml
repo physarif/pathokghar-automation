@@ -1,7 +1,7 @@
 name: Reel FB/IG
 on:
   schedule:
-    - cron: '30 15 * * *'   # প্রতিদিন বাংলাদেশ রাত ৯:৩০ চলে; কিন্তু শেষ reel-এর ৪৪ ঘণ্টার মধ্যে হলে reel.mjs নিজেই থেমে যায়, অর্থাৎ ২ দিন পর পর reel
+    - cron: '15 12 * * *'   # প্রতিদিন বাংলাদেশ সন্ধ্যা ৬:১৫-এ একটি reel (শেষ reel-এর ১৬ ঘণ্টার মধ্যে হলে reel.mjs নিজেই থেমে যায়)
   workflow_dispatch:
     inputs:
       dry_run:
