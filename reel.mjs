@@ -77,7 +77,7 @@ function pickTitleIdx(st) {
 function buildCaption(items, track, ti) {
   const title = TITLES[ti].replace('{n}', bn(items.length));
   const tags = [...FIXED_TAGS, ...[...TAG_POOL].sort(() => Math.random() - 0.5).slice(0, 4)].join(' ');
-  const cta = '📖 সব বই: pathokghar.com (লিংক bio-তে)';
+  const cta = 'বিনামূল্যে পড়ুন pathokghar.com এ!';
   const credit = track ? `🎵 Music: "${track.title}" by ${track.artist} (${track.source}) — ${track.license}` : '';
   const fixed = [title, '', cta, '', tags, credit ? '\n' + credit : ''].join('\n');
   let list = items.map((b, i) => `${bn(i + 1)}. ${b.title}`);
