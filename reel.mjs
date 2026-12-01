@@ -33,6 +33,17 @@ const VID_DIR = 'video'; // তৈরি ভিডিও এখানে save �
 const F_REG = 'Noto Sans Bengali', F_BOLD = 'Noto Sans Bengali Bold', F_LATIN = 'DejaVu Sans';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sh = (cmd) => execSync(cmd, { stdio: 'inherit' });
+// push: দূরের branch এগিয়ে গেলে (অন্য workflow-এর commit) rebase করে আবার চেষ্টা; ব্যর্থ হলে আসল git-এর বার্তা লগে দেখায়
+function push() {
+  for (let i = 1; i <= 4; i++) {
+    try { execSync('git push', { stdio: 'pipe' }); return; }
+    catch (e) {
+      console.log(`⚠ git push ব্যর্থ (চেষ্টা ${i}/4):\n${String(e.stderr || e.message).trim()}`);
+      if (i === 4) throw e;
+      try { execSync(`git pull --rebase --autostash -X theirs origin ${BRANCH}`, { stdio: 'pipe' }); } catch (e2) { console.log(`⚠ git pull --rebase ব্যর্থ:\n${String(e2.stderr || e2.message).trim()}`); }
+    }
+  }
+}
 const hasStaged = () => { try { execSync('git diff --cached --quiet'); return false; } catch { return true; } };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const bn = (n) => String(n).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]);
@@ -301,7 +312,7 @@ fs.mkdirSync(VID_DIR, { recursive: true });
 if (DRY_RUN) {
   fs.copyFileSync(out, `${VID_DIR}/reel-preview.mp4`);
   sh(`git add ${VID_DIR}/reel-preview.mp4`);
-  if (hasStaged()) { sh('git commit -m "reel preview (dry run)"'); sh('git push'); }
+  if (hasStaged()) { sh('git commit -m "reel preview (dry run)"'); push(); }
   console.log(`\n${VID_DIR}/reel-preview.mp4 repo-তে save হয়েছে (পোস্ট হয়নি, history.json বদলায়নি)`);
   process.exit(0);
 }
@@ -309,7 +320,7 @@ if (DRY_RUN) {
 const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
 const vidPath = `${VID_DIR}/reel-${stamp}.mp4`;
 fs.copyFileSync(out, vidPath);
-sh(`git add ${vidPath}`); sh(`git commit -m "reel: ${stamp}"`); sh('git push');
+sh(`git add ${vidPath}`); sh(`git commit -m "reel: ${stamp}"`); push();
 
 let ok = false, failed = false;
 if (IG_ID) {
@@ -334,6 +345,6 @@ if (ok) { // অন্তত একটিতে গেলে ছবিগুল�
     if (!fs.existsSync(dir)) continue;
     for (const f of fs.readdirSync(dir)) if (`${dir}/${f}` !== vidPath && /^reel-\d+\.mp4$/.test(f)) sh(`git rm -q -f "${dir}/${f}"`);
   }
-  if (hasStaged()) { sh('git commit -m "update reel state"'); sh('git push'); }
+  if (hasStaged()) { sh('git commit -m "update reel state"'); push(); }
 }
 if (failed) process.exit(1);
