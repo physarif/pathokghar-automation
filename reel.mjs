@@ -18,7 +18,7 @@ const DRY_RUN = process.env.DRY_RUN === '1';
 const FORCE = process.env.FORCE === '1';
 const REPO = process.env.GITHUB_REPOSITORY;
 const BRANCH = process.env.GITHUB_REF_NAME || 'main';
-const MAX_SLIDES = 8, MIN_SLIDES = 3, GAP_HOURS = 16; // সর্বোচ্চ স্লাইড; কমপক্ষে কত বই পেলে reel হবে; দুই reel-এর মধ্যে ন্যূনতম ব্যবধান (প্রতিদিন ১টি = ২৪ ঘণ্টা, চালানোর সময়ের হেরফের সামলাতে ১৬)
+const MAX_SLIDES = 6, MIN_SLIDES = 3, GAP_HOURS = 16; // সর্বোচ্চ স্লাইড; কমপক্ষে কত বই পেলে reel হবে; দুই reel-এর মধ্যে ন্যূনতম ব্যবধান (প্রতিদিন ১টি = ২৪ ঘণ্টা, চালানোর সময়ের হেরফের সামলাতে ১৬)
 const W = 1080, H = 1920, IMG_W = 1080, IMG_H = 1350, IMG_Y = 380, IMG_PAD = 20; // ছবি প্রায় পুরো চওড়া (১০৪০px), ওপর থেকে ৩৮০px-এ নিচের দিকে
 const INTRO_SEC = 3, SLIDE_SEC = 6, OUTRO_SEC = 5, FADE = 0.25, FPS = 30;
 // স্লাইড লেআউট: মাঝখানে বড় কভার, নিচে মাঝখানে লিংক ও হলুদ আন্ডারলাইন
