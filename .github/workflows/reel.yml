@@ -1,17 +1,11 @@
 name: Reel FB/IG
 on:
-  schedule:
-    - cron: '15 12 * * *'   # প্রতিদিন বাংলাদেশ সন্ধ্যা ৬:১৫-এ একটি reel (শেষ reel-এর ১৬ ঘণ্টার মধ্যে হলে reel.mjs নিজেই থেমে যায়)
   workflow_dispatch:
     inputs:
       dry_run:
         description: 'Dry run (ভিডিও ও ক্যাপশন বানায় ও video/ ফোল্ডারে save করে, পোস্ট করে না)'
         type: boolean
         default: true
-      force:
-        description: 'শেষ reel-এর ২ দিন না পেরোলেও এখনই reel বানান'
-        type: boolean
-        default: false
 permissions:
   contents: write
 concurrency:
@@ -35,7 +29,6 @@ jobs:
       - run: node reel.mjs
         env:
           DRY_RUN: ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && '1' || '0' }}
-          FORCE: ${{ (github.event_name == 'workflow_dispatch' && inputs.force) && '1' || '0' }}
           IG_ACCOUNT_ID: ${{ secrets.IG_ACCOUNT_ID }}
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
