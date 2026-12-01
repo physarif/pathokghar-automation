@@ -22,10 +22,23 @@ const MAX_SLIDES = 8, MIN_SLIDES = 3, GAP_HOURS = 44; // সর্বোচ্�
 const W = 1080, H = 1920, IMG_W = 1080, IMG_H = 1350, IMG_Y = 380, IMG_PAD = 20; // ছবি প্রায় পুরো চওড়া (১০৪০px), ওপর থেকে ৩৮০px-এ নিচের দিকে
 const INTRO_SEC = 3, SLIDE_SEC = 6, OUTRO_SEC = 5, FADE = 0.25, FPS = 30;
 // স্লাইড লেআউট: মাঝখানে বড় কভার, নিচে মাঝখানে লিংক ও হলুদ আন্ডারলাইন
-const BG = '#111827';                                                 // ব্যাকগ্রাউন্ড (গাঢ় নীল)
+// ── রঙের কম্বিনেশন: প্রতিটি reel-এ ৮টির একটি এলোমেলোভাবে বাছা হয় ──
+// bg = ব্যাকগ্রাউন্ড, accent = হাইলাইট রং, onAccent = accent-এর ওপর লেখার রং, muted = হালকা সহায়ক লেখা
+const PALETTES = [
+  { bg: '#111827', accent: '#facc15', onAccent: '#3b2f00', muted: '#94a3b8' }, // নেভি + হলুদ
+  { bg: '#0f2a2e', accent: '#ff7a59', onAccent: '#3a1204', muted: '#9bb8bc' }, // টিল + কোরাল
+  { bg: '#2a1237', accent: '#5eead4', onAccent: '#05302b', muted: '#b9a3c9' }, // প্লাম + মিন্ট
+  { bg: '#0f2a1d', accent: '#fbbf24', onAccent: '#3b2a00', muted: '#9db8a8' }, // ফরেস্ট + অ্যাম্বার
+  { bg: '#18181b', accent: '#fb7185', onAccent: '#4c0519', muted: '#a1a1aa' }, // চারকোল + রোজ
+  { bg: '#1e1b4b', accent: '#a3e635', onAccent: '#1a2e05', muted: '#a5a3d6' }, // ইন্ডিগো + লাইম
+  { bg: '#3b0d1a', accent: '#fdba74', onAccent: '#431407', muted: '#c9a0aa' }, // মেরুন + পিচ
+  { bg: '#0c2340', accent: '#38bdf8', onAccent: '#04283d', muted: '#8fb0d0' }, // ওশান + স্কাই
+];
+const PAL = PALETTES[Math.floor(Math.random() * PALETTES.length)];
+const BG = PAL.bg;                                                    // ব্যাকগ্রাউন্ড
 const COVER_TOP = 160, COVER_ZONE_H = 1340, COVER_MAX_W = 880;        // কভার এই বক্সে মাঝখানে বসে
 const LINK_Y = 1610, LINK_SIZE = 50, UL_H = 7, UL_GAP = 10;           // নিচের লিংক: ওপরের দূরত্ব (ক্যাপশনের UI এড়াতে নিচ থেকে বেশ ওপরে), লেখার মাপ, আন্ডারলাইনের মোটা ও লেখা থেকে দূরত্ব
-const ACCENT = '#facc15', LINK_COLOR = '#ffffff';                     // আন্ডারলাইনের (accent) রঙ, লিংকের লেখার রঙ
+const ACCENT = PAL.accent, LINK_COLOR = '#ffffff';                     // আন্ডারলাইনের (accent) রঙ, লিংকের লেখার রঙ
 const PROG_X = 36, PROG_Y = 30, PROG_H = 9, PROG_GAP = 12; // ওপরের স্টোরি-স্টাইল প্রোগ্রেস বার (ডেমো ১-এর মতো, ৩× স্কেলে)
 const HISTORY_FILE = 'history.json', STATE_FILE = 'reel-state.json';
 const WORK = process.env.REEL_WORK || 'reel-work';
@@ -176,13 +189,13 @@ async function introFrame(covers, titleText) {
   let size = INTRO_FONT_MAX, a, b;
   for (;;) { // দুই লাইনই চওড়ায় ঢুকলে থামে
     a = await T(l1, { font: `${F_BOLD} ${size}`, color: '#ffffff', width: 2400, wrap: 'none' });
-    b = l2 ? await T(l2, { font: `${F_BOLD} ${size}`, color: '#facc15', width: 2400, wrap: 'none' }) : null;
+    b = l2 ? await T(l2, { font: `${F_BOLD} ${size}`, color: ACCENT, width: 2400, wrap: 'none' }) : null;
     if (Math.max(a.w, b ? b.w : 0) <= INTRO_MAX_W || size <= INTRO_FONT_MIN) break;
     size -= 4;
   }
   const gap = Math.round(size * 0.3);
-  const brand = await T('পাঠক ঘর', { font: `${F_BOLD} 68`, color: '#facc15', width: 900, align: 'centre', wrap: 'none' });
-  const link = await T('pathokghar.com', { font: `${F_LATIN} 38`, color: '#94a3b8', width: 700, wrap: 'none' });
+  const brand = await T('পাঠক ঘর', { font: `${F_BOLD} 68`, color: ACCENT, width: 900, align: 'centre', wrap: 'none' });
+  const link = await T('pathokghar.com', { font: `${F_LATIN} 38`, color: PAL.muted, width: 700, wrap: 'none' });
   const comp = [...layers, centered(a, INTRO_TEXT_Y)];
   if (b) comp.push(centered(b, INTRO_TEXT_Y + a.h + gap));
   comp.push(centered(brand, INTRO_BRAND_Y), centered(link, INTRO_LINK_Y));
@@ -202,11 +215,11 @@ async function outroFrame(covers) {
     layers.push({ input: r.data, left: Math.round(W * cx - r.info.width / 2), top: Math.round(H * ty + c.h / 2 - r.info.height / 2) });
   }
   const a = await T('আরও বই পড়ুন', { font: `${F_REG} 54`, color: '#cbd5e1', width: 900, align: 'centre' });
-  const b = await T('পাঠক ঘর', { font: `${F_BOLD} 150`, color: '#facc15', width: 900, align: 'centre' });
-  const c = await T('pathokghar.com', { font: `${F_LATIN} 44`, color: '#3b2f00', width: 700, wrap: 'none' });
+  const b = await T('পাঠক ঘর', { font: `${F_BOLD} 150`, color: ACCENT, width: 900, align: 'centre' });
+  const c = await T('pathokghar.com', { font: `${F_LATIN} 44`, color: PAL.onAccent, width: 700, wrap: 'none' });
   const PW = c.w + 120, PH = 120, PY = 1786 - PH, ay = Math.round(H * 0.55);
-  const pill = Buffer.from(`<svg width="${PW}" height="${PH}"><rect width="${PW}" height="${PH}" rx="${PH / 2}" fill="#facc15"/></svg>`);
-  return sharp({ create: { width: W, height: H, channels: 3, background: '#111827' } }).composite([
+  const pill = Buffer.from(`<svg width="${PW}" height="${PH}"><rect width="${PW}" height="${PH}" rx="${PH / 2}" fill="${ACCENT}"/></svg>`);
+  return sharp({ create: { width: W, height: H, channels: 3, background: BG } }).composite([
     ...layers, centered(a, ay), centered(b, ay + a.h + 8),
     { input: pill, left: Math.round((W - PW) / 2), top: PY }, { input: c.input, left: Math.round((W - c.w) / 2), top: PY + Math.round((PH - c.h) / 2) },
   ]).jpeg({ quality: 92 }).toBuffer();
