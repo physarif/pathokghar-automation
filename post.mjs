@@ -286,6 +286,7 @@ const desc = clip(book.desc.replace(/\s+/g, ' ').trim(), 500);
 const hashtags = [HASHTAG, ...bookTags(book.title)].join(' ');
 const igCaption = [book.title, desc, book.link, hashtags].filter(Boolean).join('\n\n');
 const fbMessage = [book.title, desc, book.link, hashtags].filter(Boolean).join('\n\n');
+const tgCaption = [book.title, desc, book.link].filter(Boolean).join('\n\n'); // Telegram: হ্যাশট্যাগ ছাড়া
 const shortLink = book.link.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
 const image = await buildImage(book.image, shortLink, desc);
 
@@ -326,7 +327,7 @@ if (FB_ID && !state.fb.includes(book.link)) {
   catch (e) { failed = true; console.error('Facebook ✗', e.message); }
 }
 if (tgEnabled && !state.tg.includes(book.link)) { // Telegram channel (ব্যর্থ হলেও বাকি কিছুতে প্রভাব নেই)
-  try { await tgPhoto(image, fbMessage); state.tg.push(book.link); console.log('Telegram ✓', book.title); }
+  try { await tgPhoto(image, tgCaption); state.tg.push(book.link); console.log('Telegram ✓', book.title); }
   catch (e) { console.error('Telegram ✗', e.message); }
 }
 
