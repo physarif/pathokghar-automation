@@ -1,7 +1,5 @@
 name: Daily FB/IG Post
 on:
-  schedule:
-    - cron: '0 2,6,12,15 * * *'   # দিনে চারবার, বাংলাদেশ সকাল ৮টা, দুপুর ১২টা, সন্ধ্যা ৬টা ও রাত ৯টা
   workflow_dispatch:
     inputs:
       dry_run:
