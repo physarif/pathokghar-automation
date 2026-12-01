@@ -1,5 +1,5 @@
 // reel.mjs — গত ২ দিনে পোস্ট হওয়া বইগুলো (সর্বোচ্চ ৮টি) জুড়ে ৯:১৬ slide-video (Reel) বানিয়ে Instagram ও Facebook Page-এ পোস্ট
-// প্রতি স্লাইড: বইয়ের আসল কভার + নিচে justify করা পুরো description আগে থেকেই থাকে, Android TTS-এর মতো শব্দ ধরে ধরে হাইলাইট এগোয় (সর্বোচ্চ ৮ লাইন) + একেবারে নিচে বামে "পাঠক ঘর", ডানে pathokghar.com (history.json-এ cover/desc না থাকলে পুরনো ছবি-স্লাইডে ফিরে যায়)
+// প্রতি স্লাইড (ডিজাইন ৬): গাঢ় নীল ব্যাকগ্রাউন্ডে সবচেয়ে বড় আসল কভার + নিচে হলুদ পিল বার (বামে "পাঠক ঘর", ডানে pathokghar.com)। history.json-এ cover না থাকলে পুরনো ছবি-স্লাইডে ফিরে যায়
 // ছবি আসে images/ ফোল্ডার ও history.json থেকে (post.mjs লিখে রাখে); মিউজিক আসে music/ ফোল্ডার থেকে (fetch-music workflow একবার চালিয়ে)
 // চলে প্রতিদিন; ৮টি নতুন ছবি জমলেই reel হয় (অর্থাৎ ২ দিন পর পর)। FORCE=1 দিলে ৩টি হলেই হয়
 import fs from 'fs';
@@ -19,14 +19,12 @@ const REPO = process.env.GITHUB_REPOSITORY;
 const BRANCH = process.env.GITHUB_REF_NAME || 'main';
 const MAX_SLIDES = 8, NEED = FORCE ? 3 : 8;
 const W = 1080, H = 1920, IMG_W = 1080, IMG_H = 1350, IMG_Y = 380, IMG_PAD = 20; // ছবি প্রায় পুরো চওড়া (১০৪০px), ওপর থেকে ৩৮০px-এ নিচের দিকে
-const SLIDE_SEC = 12, OUTRO_SEC = 2.6, FADE = 0.25, FPS = 30;
-// নতুন স্লাইড লেআউট
-const COVER_ZONE_Y = 150, COVER_ZONE_H = 760, COVER_MAX_W = 700;     // কভার এই বক্সে মাঝখানে বসে
-const DESC_Y = 950, DESC_H = 700, DESC_W = 1000, DESC_LINES = 8;      // description বক্স (দুই পাশে ৪০px ফাঁক), সর্বোচ্চ ৮ লাইন
-const DESC_MAX_CHARS = 480;                                           // reel-এর জন্য description-এর সর্বোচ্চ অক্ষর
-const FOOT_BOTTOM = 1850;                                             // footer-এর নিচের কিনারা (১৯২০-এর ৭০px ওপরে); ওপরে তুলতে এটা কমাও
-const HL_BG = '#facc15', HL_FG = '#111111';                           // বর্তমান শব্দের হাইলাইট (হলুদ জমিনে কালো লেখা)
-const LEAD_SEC = 0.6, TAIL_SEC = 0.8, WORD_MAX_SEC = 0.45;            // শুরুর বিরতি, শেষের বিরতি, এক শব্দের সর্বোচ্চ সময়
+const SLIDE_SEC = 4, OUTRO_SEC = 2.6, FADE = 0.25, FPS = 30;
+// ডিজাইন ৬ লেআউট: বড় কভার + নিচে হলুদ পিল বার
+const BG = '#111827';                                                 // ব্যাকগ্রাউন্ড (গাঢ় নীল)
+const COVER_TOP = 170, COVER_ZONE_H = 1480, COVER_MAX_W = 864;        // কভার এই বক্সে (চওড়া ৮০%) মাঝখানে বসে
+const PILL_H = 134, PILL_SIDE = 76, PILL_BOTTOM = 1843;               // পিল বার: উচ্চতা, দুই পাশের ফাঁক, নিচের কিনারার y (ওপরে তুলতে PILL_BOTTOM কমাও)
+const PILL_BG = '#facc15', PILL_FG = '#3b2f00', PILL_PAD = 48;        // পিলের রঙ ও ভেতরের ফাঁক
 const PROG_X = 36, PROG_Y = 54, PROG_H = 9, PROG_GAP = 12; // ওপরের স্টোরি-স্টাইল প্রোগ্রেস বার (ডেমো ১-এর মতো, ৩× স্কেলে)
 const HISTORY_FILE = 'history.json', STATE_FILE = 'reel-state.json';
 const WORK = process.env.REEL_WORK || 'reel-work';
@@ -82,7 +80,7 @@ async function T(text, { font, color = '#fff', width, align = 'left', spacing = 
 }
 const centered = (t, top) => ({ input: t.input, left: Math.round((W - t.w) / 2), top });
 
-// পুরনো স্লাইড (fallback — cover/desc না থাকলে): ছবিরই ঝাপসা বড় সংস্করণ ব্যাকগ্রাউন্ড + নিচের দিকে বড় কভার (কোনো zoom নেই, কভারে নাম-লেখক আগেই আছে)
+// পুরনো স্লাইড (fallback — cover না থাকলে): ছবিরই ঝাপসা বড় সংস্করণ ব্যাকগ্রাউন্ড + নিচের দিকে বড় কভার (কোনো zoom নেই, কভারে নাম-লেখক আগেই আছে)
 async function slideFrame(imgPath) {
   const src = fs.readFileSync(imgPath);
   const bg = await sharp(src).resize(W, H, { fit: 'cover' }).blur(60).modulate({ brightness: 0.7 }).toBuffer();
@@ -92,17 +90,6 @@ async function slideFrame(imgPath) {
   const left = Math.round((W - cw) / 2), top = IMG_Y;
   const shadow = await sharp(Buffer.from(`<svg width="${W}" height="${H}"><rect x="${left}" y="${top + 36}" width="${cw}" height="${ch}" rx="${RX}" fill="rgba(0,0,0,0.4)"/></svg>`)).blur(45).png().toBuffer();
   return sharp(bg).composite([{ input: shadow, left: 0, top: 0 }, { input: rounded, left, top }]).jpeg({ quality: 92 }).toBuffer();
-}
-
-// reel-এর জন্য description ছোট করা: বাক্যের শেষে (।/./?/!) কাটা, না পেলে শব্দের সীমায় কেটে …
-function reelDesc(d) {
-  const t = String(d || '').replace(/\s+/g, ' ').trim();
-  if (t.length <= DESC_MAX_CHARS) return t;
-  const cut = t.slice(0, DESC_MAX_CHARS);
-  const end = Math.max(cut.lastIndexOf('।'), cut.lastIndexOf('.'), cut.lastIndexOf('?'), cut.lastIndexOf('!'));
-  if (end >= DESC_MAX_CHARS * 0.5) return cut.slice(0, end + 1);
-  const sp = cut.lastIndexOf(' ');
-  return (sp > 0 ? cut.slice(0, sp) : cut).replace(/[,\-–—:;।]+$/, '') + '…';
 }
 
 // আসল কভার ডাউনলোড; ব্যর্থ হলে null (তখন পুরনো ছবি-স্লাইড)
@@ -118,68 +105,22 @@ async function fetchCover(url) {
   } catch { return null; }
 }
 
-// description: পুরো লেখা সাদা, justify; cur নম্বর শব্দটি হলুদ হাইলাইট (cur=-1 হলে কোনোটাই নয়)। লেখা ও লেআউট প্রতি ফ্রেমে হুবহু এক থাকে
-async function descLayer(words, cur, size, raw) {
-  const spacing = Math.round(size * 0.22);
-  const markup = raw ?? words.map((w, i) => i === cur ? `<span background="${HL_BG}" foreground="${HL_FG}">${esc(w)}</span>` : `<span foreground="#ffffff">${esc(w)}</span>`).join(' ');
-  const r = await sharp({ text: { text: markup, font: `${F_REG} ${size}`, width: DESC_W, rgba: true, wrap: 'word', align: 'left', justify: true, spacing } }).png().toBuffer({ resolveWithObject: true });
-  return { input: r.data, w: r.info.width, h: r.info.height };
-}
-
-// ৮ লাইনের মধ্যে ধরে এমন সবচেয়ে বড় ফন্ট-সাইজ; ছোটতমেও না ধরলে শেষ থেকে শব্দ বাদ
-async function fitText(allWords) {
-  let words = allWords.slice();
-  for (;;) {
-    for (const sz of [46, 44, 42, 40, 38, 36, 34, 32, 30, 28, 26]) {
-      const probe = await descLayer(words, -1, sz);
-      const one = await descLayer(null, 0, sz, '<span>অ</span>'), two = await descLayer(null, 0, sz, '<span>অ\nঅ</span>');
-      const pitch = Math.max(1, two.h - one.h), lines = Math.round((probe.h - one.h) / pitch) + 1;
-      if (lines <= DESC_LINES && probe.h <= DESC_H) return { words, size: sz, probe };
-    }
-    words = words.slice(0, Math.max(1, Math.floor(words.length * 0.92)));
-  }
-}
-
-// নতুন স্লাইডের স্থির অংশ: ঝাপসা ব্যাকগ্রাউন্ড + আসল কভার + footer (একেবারে নিচে বামে পাঠক ঘর, ডানে pathokghar.com)
-async function coverBase(coverBuf) {
-  const bg = await sharp(coverBuf).resize(W, H, { fit: 'cover' }).blur(60).modulate({ brightness: 0.55 }).toBuffer();
+// ডিজাইন ৬ স্লাইড: গাঢ় ব্যাকগ্রাউন্ড + বড় আসল কভার (গোল কোণ) + নিচে হলুদ পিল বার
+async function coverSlide(coverBuf) {
   const fg = await sharp(coverBuf).resize(COVER_MAX_W, COVER_ZONE_H, { fit: 'inside' }).ensureAlpha().toBuffer({ resolveWithObject: true });
-  const cw = fg.info.width, ch = fg.info.height, RX = 12;
+  const cw = fg.info.width, ch = fg.info.height, RX = 14;
   const rounded = await sharp(fg.data).composite([{ input: Buffer.from(`<svg width="${cw}" height="${ch}"><rect width="${cw}" height="${ch}" rx="${RX}" fill="#fff"/></svg>`), blend: 'dest-in' }]).png().toBuffer();
-  const left = Math.round((W - cw) / 2), top = COVER_ZONE_Y + Math.round((COVER_ZONE_H - ch) / 2);
-  const shadow = await sharp(Buffer.from(`<svg width="${W}" height="${H}"><rect x="${left}" y="${top + 28}" width="${cw}" height="${ch}" rx="${RX}" fill="rgba(0,0,0,0.45)"/></svg>`)).blur(40).png().toBuffer();
-  const fl = await T('পাঠক ঘর', { font: `${F_BOLD} 56`, color: '#facc15', width: 500, wrap: 'none' });
-  const fr = await T('pathokghar.com', { font: `${F_LATIN} 38`, color: '#ffffff', width: 600, wrap: 'none' });
-  const rowH = Math.max(fl.h, fr.h), rowY = FOOT_BOTTOM - rowH;
-  return sharp(bg).composite([
-    { input: shadow, left: 0, top: 0 }, { input: rounded, left, top },
-    { input: fl.input, left: 80, top: rowY + Math.round((rowH - fl.h) / 2) },
-    { input: fr.input, left: W - 80 - fr.w, top: rowY + Math.round((rowH - fr.h) / 2) },
-  ]).png().toBuffer();
-}
-
-// একটি স্লাইডের ফ্রেম: শব্দ ধরে ধরে হাইলাইট এগোয় (শব্দের দৈর্ঘ্য অনুযায়ী সময়); ffmpeg concat-list ফেরত দেয়
-async function readSlide(coverBuf, desc, dir, totalSec) {
-  fs.mkdirSync(dir, { recursive: true });
-  const base = await coverBase(coverBuf);
-  const { words, size, probe } = await fitText(reelDesc(desc).split(' ').filter(Boolean));
-  const left = Math.round((W - probe.w) / 2), top = DESC_Y;
-  const win = Math.max(1, totalSec - LEAD_SEC - TAIL_SEC), wt = words.map((w) => Array.from(w).length + 3), sum = wt.reduce((a, b) => a + b, 0);
-  const wd = wt.map((x) => Math.min(WORD_MAX_SEC, win * x / sum));
-  const files = [], durs = [];
-  for (let k = -1; k <= words.length; k++) { // -1: শুরুর বিরতি; 0..n-1: প্রতিটি শব্দ; n: শেষে হাইলাইট ছাড়া পুরো লেখা
-    const f = `${dir}/f${String(k + 1).padStart(3, '0')}.jpg`;
-    const layer = await descLayer(words, k >= words.length ? -1 : k, size);
-    fs.writeFileSync(f, await sharp(base).composite([{ input: layer.input, left, top }]).jpeg({ quality: 90 }).toBuffer());
-    files.push(f); durs.push(k === -1 ? LEAD_SEC : k < words.length ? wd[k] : 0);
-  }
-  durs[durs.length - 1] = Math.max(0.5, totalSec - durs.slice(0, -1).reduce((a, b) => a + b, 0)); // শেষ ফ্রেম বাকি সময় থাকে
-  const list = `${dir}/list.txt`;
-  const lines = files.map((f, i) => `file '${path.resolve(f)}'\nduration ${durs[i].toFixed(3)}`);
-  lines.push(`file '${path.resolve(files[files.length - 1])}'`); // concat demuxer-এর নিয়ম: শেষ ফাইল আবার
-  fs.writeFileSync(list, lines.join('\n') + '\n');
-  console.log(`  ফন্ট ${size}px, ${words.length}টি শব্দ, প্রতি শব্দ ≈${(win / words.length).toFixed(2)}s`);
-  return list;
+  const left = Math.round((W - cw) / 2), top = COVER_TOP + Math.round((COVER_ZONE_H - ch) / 2);
+  const PW = W - 2 * PILL_SIDE, PY = PILL_BOTTOM - PILL_H;
+  const pill = Buffer.from(`<svg width="${PW}" height="${PILL_H}"><rect width="${PW}" height="${PILL_H}" rx="${PILL_H / 2}" fill="${PILL_BG}"/></svg>`);
+  const fl = await T('পাঠক ঘর', { font: `${F_BOLD} 54`, color: PILL_FG, width: 500, wrap: 'none' });
+  const fr = await T('pathokghar.com', { font: `${F_LATIN} 40`, color: PILL_FG, width: 600, wrap: 'none' });
+  return sharp({ create: { width: W, height: H, channels: 3, background: BG } }).composite([
+    { input: rounded, left, top },
+    { input: pill, left: PILL_SIDE, top: PY },
+    { input: fl.input, left: PILL_SIDE + PILL_PAD, top: PY + Math.round((PILL_H - fl.h) / 2) },
+    { input: fr.input, left: W - PILL_SIDE - PILL_PAD - fr.w, top: PY + Math.round((PILL_H - fr.h) / 2) },
+  ]).jpeg({ quality: 92 }).toBuffer();
 }
 
 // শেষের স্লাইড (ডেমো ১): নীল গ্রেডিয়েন্টে "আরও বই পড়ুন / পাঠক ঘর / pathokghar.com"
@@ -279,7 +220,7 @@ function parseFeed(xml) {
   return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map((m) => {
     const b = m[1], enc = b.match(/<enclosure\s+url="([^"]+)"/);
     return { title: xtag(b, 'title'), link: xtag(b, 'link'), desc: xtag(b, 'description').replace(/\s+/g, ' ').trim(), cover: enc ? unescapeXml(enc[1]) : '' };
-  }).filter((x) => x.title && x.cover && x.desc);
+  }).filter((x) => x.title && x.cover);
 }
 async function randomBooks(n, hist) {
   let pool = [];
@@ -288,7 +229,7 @@ async function randomBooks(n, hist) {
     if (r.ok) pool = parseFeed(await r.text());
     else console.log(`⚠ feed HTTP ${r.status}`);
   } catch (e) { console.log('⚠ feed আনা যায়নি:', e.message); }
-  if (pool.length < n) pool = pool.concat(hist.filter((h) => h.cover && h.desc && !pool.some((p) => p.link === h.link)));
+  if (pool.length < n) pool = pool.concat(hist.filter((h) => h.cover && !pool.some((p) => p.link === h.link)));
   pool.sort(() => Math.random() - 0.5);
   const out = [];
   for (const b of pool) { // কভার ডাউনলোড না হলে পরেরটা
@@ -334,11 +275,12 @@ fs.mkdirSync(WORK, { recursive: true });
 const frames = [], durs = [];
 for (let i = 0; i < items.length; i++) {
   const nn = String(i + 1).padStart(2, '0'), it = items[i];
-  const why = it.coverBuf ? '' : !it.cover ? 'history.json-এ cover নেই' : !it.desc ? 'history.json-এ desc নেই' : '';
+  const why = it.coverBuf ? '' : !it.cover ? 'history.json-এ cover নেই' : '';
   const coverBuf = it.coverBuf || (!why ? await fetchCover(it.cover) : null);
   console.log(`স্লাইড ${nn}: ${coverBuf ? 'নতুন লেআউট ✓' : 'পুরনো লেআউট (' + (why || 'কভার ডাউনলোড হয়নি') + ')'} — ${it.title}`);
-  if (coverBuf) { // নতুন লেআউট: আসল কভার + live-typing description + footer
-    frames.push({ list: await readSlide(coverBuf, it.desc, `${WORK}/${nn}-type`, SLIDE_SEC + 0.5) });
+  if (coverBuf) { // ডিজাইন ৬: বড় কভার + হলুদ পিল বার
+    const f = `${WORK}/${nn}-slide.jpg`;
+    fs.writeFileSync(f, await coverSlide(coverBuf)); frames.push(f);
   } else { // fallback: পুরনো ছবি-স্লাইড
     const f = `${WORK}/${nn}-slide.jpg`;
     fs.writeFileSync(f, await slideFrame(it.img)); frames.push(f);
