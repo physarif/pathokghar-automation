@@ -1,5 +1,5 @@
 // reel.mjs — গত ২ দিনে পোস্ট হওয়া বইগুলো (সর্বোচ্চ ৮টি) জুড়ে ৯:১৬ slide-video (Reel) বানিয়ে Instagram ও Facebook Page-এ পোস্ট
-// প্রতি স্লাইড: গাঢ় নীল ব্যাকগ্রাউন্ডে মাঝখানে আসল কভার, বাম কিনারায় উল্লম্বে হলুদ "পাঠক ঘর", ডান কিনারায় উল্লম্বে সাদা pathokghar.com। history.json-এ cover না থাকলে পুরনো ছবি-স্লাইডে ফিরে যায়
+// প্রতি স্লাইড: গাঢ় নীল ব্যাকগ্রাউন্ডে মাঝখানে আসল কভার, ওপরে বাম কোণে হলুদ "পাঠক ঘর", নিচে ডান দিকে হলুদ আন্ডারলাইনসহ সাদা pathokghar.com। history.json-এ cover না থাকলে পুরনো ছবি-স্লাইডে ফিরে যায়
 // ছবি আসে images/ ফোল্ডার ও history.json থেকে (post.mjs লিখে রাখে); মিউজিক আসে music/ ফোল্ডার থেকে (fetch-music workflow একবার চালিয়ে)
 // চলে প্রতিদিন; ৮টি নতুন ছবি জমলেই reel হয় (অর্থাৎ ২ দিন পর পর)। FORCE=1 দিলে ৩টি হলেই হয়
 import fs from 'fs';
@@ -20,10 +20,12 @@ const BRANCH = process.env.GITHUB_REF_NAME || 'main';
 const MAX_SLIDES = 8, NEED = FORCE ? 3 : 8;
 const W = 1080, H = 1920, IMG_W = 1080, IMG_H = 1350, IMG_Y = 380, IMG_PAD = 20; // ছবি প্রায় পুরো চওড়া (১০৪০px), ওপর থেকে ৩৮০px-এ নিচের দিকে
 const SLIDE_SEC = 8, OUTRO_SEC = 7, FADE = 0.25, FPS = 30;
-// স্লাইড লেআউট: মাঝখানে কভার (চওড়ায় ৭০%), দুই কিনারায় উল্লম্ব লেখা
+// স্লাইড লেআউট: ওপরে বামে ব্র্যান্ড, মাঝখানে কভার (চওড়ায় ৭৮%), নিচে ডানে লিংক (কোণাকুণি)
 const BG = '#111827';                                                 // ব্যাকগ্রাউন্ড (গাঢ় নীল)
-const COVER_TOP = 120, COVER_ZONE_H = 1680, COVER_MAX_W = 756;        // কভার এই বক্সে ফ্রেমের মাঝখানে বসে
-const SIDE_MARGIN = 28, BRAND_SIZE = 58, LINK_SIZE = 44;              // কিনারা থেকে দূরত্ব, লেখার মাপ
+const COVER_TOP = 200, COVER_ZONE_H = 1360, COVER_MAX_W = 842;        // কভার এই বক্সে মাঝখানে বসে
+const BRAND_X = 65, BRAND_Y = 96, BRAND_SIZE = 64;                    // ওপরে বামে "পাঠক ঘর": বাম কিনারা, ওপরের দূরত্ব, মাপ
+const LINK_RIGHT = 65, LINK_Y = 1632, LINK_SIZE = 46;                 // নিচে ডানে লিংক: ডান কিনারা, ওপরের দূরত্ব (ক্যাপশনের UI এড়াতে নিচ থেকে একটু ওপরে), মাপ
+const UL_H = 7, UL_GAP = 8;                                           // লিংকের হলুদ আন্ডারলাইন: মোটা, লেখা থেকে দূরত্ব
 const BRAND_COLOR = '#facc15', LINK_COLOR = '#ffffff';                // পাঠক ঘরের রঙ, লিংকের রঙ
 const PROG_X = 36, PROG_Y = 30, PROG_H = 9, PROG_GAP = 12; // ওপরের স্টোরি-স্টাইল প্রোগ্রেস বার (ডেমো ১-এর মতো, ৩× স্কেলে)
 const HISTORY_FILE = 'history.json', STATE_FILE = 'reel-state.json';
@@ -116,23 +118,21 @@ async function fetchCover(url) {
   } catch { return null; }
 }
 
-// স্লাইড: গাঢ় ব্যাকগ্রাউন্ড + মাঝখানে আসল কভার (গোল কোণ) + বাম কিনারায় উল্লম্ব "পাঠক ঘর" (নিচ থেকে ওপরে পড়া) + ডান কিনারায় উল্লম্ব লিংক (ওপর থেকে নিচে পড়া)
+// স্লাইড: গাঢ় ব্যাকগ্রাউন্ড + মাঝখানে আসল কভার (গোল কোণ) + ওপরে বামে "পাঠক ঘর" + নিচে ডানে হলুদ আন্ডারলাইনসহ লিংক
 async function coverSlide(coverBuf) {
   const fg = await sharp(coverBuf).resize(COVER_MAX_W, COVER_ZONE_H, { fit: 'inside' }).ensureAlpha().toBuffer({ resolveWithObject: true });
   const cw = fg.info.width, ch = fg.info.height, RX = 14;
   const rounded = await sharp(fg.data).composite([{ input: Buffer.from(`<svg width="${cw}" height="${ch}"><rect width="${cw}" height="${ch}" rx="${RX}" fill="#fff"/></svg>`), blend: 'dest-in' }]).png().toBuffer();
   const left = Math.round((W - cw) / 2), top = COVER_TOP + Math.round((COVER_ZONE_H - ch) / 2);
-  const vt = async (txt, font, color, deg, wrap) => { // অনুভূমিক লেখা বানিয়ে ঘোরানো
-    const t = await T(txt, { font, color, width: 900, wrap: 'none' });
-    const r = await sharp(t.input).rotate(deg, { background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer({ resolveWithObject: true });
-    return { input: r.data, w: r.info.width, h: r.info.height };
-  };
-  const brand = await vt('পাঠক ঘর', `${F_BOLD} ${BRAND_SIZE}`, BRAND_COLOR, -90);   // নিচ থেকে ওপরে
-  const link = await vt('pathokghar.com', `${F_LATIN} ${LINK_SIZE}`, LINK_COLOR, 90); // ওপর থেকে নিচে
+  const brand = await T('পাঠক ঘর', { font: `${F_BOLD} ${BRAND_SIZE}`, color: BRAND_COLOR, width: 600, wrap: 'none' });
+  const link = await T('pathokghar.com', { font: `${F_LATIN} ${LINK_SIZE}`, color: LINK_COLOR, width: 700, wrap: 'none' });
+  const ul = Buffer.from(`<svg width="${link.w}" height="${UL_H}"><rect width="${link.w}" height="${UL_H}" fill="${BRAND_COLOR}"/></svg>`);
+  const lx = W - LINK_RIGHT - link.w;
   return sharp({ create: { width: W, height: H, channels: 3, background: BG } }).composite([
     { input: rounded, left, top },
-    { input: brand.input, left: SIDE_MARGIN, top: Math.round((H - brand.h) / 2) },
-    { input: link.input, left: W - SIDE_MARGIN - link.w, top: Math.round((H - link.h) / 2) },
+    { input: brand.input, left: BRAND_X, top: BRAND_Y },
+    { input: link.input, left: lx, top: LINK_Y },
+    { input: ul, left: lx, top: LINK_Y + link.h + UL_GAP },
   ]).jpeg({ quality: 92 }).toBuffer();
 }
 
