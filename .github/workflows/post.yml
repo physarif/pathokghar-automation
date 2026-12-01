@@ -1,4 +1,4 @@
-name: Daily FB/IG Post
+name: Post FB/IG
 on:
   schedule:
     - cron: '0 2,6,12,15 * * *'   # দিনে চারবার, বাংলাদেশ সকাল ৮টা, দুপুর ১২টা, সন্ধ্যা ৬টা ও রাত ৯টা
