@@ -98,7 +98,8 @@ function buildCaption(items, track, ti) {
   // ক্যাপশন বড় হলে তালিকা ছোট করা (শেষ থেকে বাদ)
   while (list.length > 1 && (fixed.length + list.join('\n').length) > CAP_LIMIT) list.pop();
   const caption = [title, '', list.join('\n'), '', cta, '', tags, credit ? '\n' + credit : ''].join('\n').replace(/\n{3,}/g, '\n\n').trim();
-  return { caption };
+  const tgCaption = [title, '', list.join('\n'), '', cta, credit ? '\n' + credit : ''].join('\n').replace(/\n{3,}/g, '\n\n').trim(); // Telegram: হ্যাশট্যাগ ছাড়া
+  return { caption, tgCaption };
 }
 
 // ── ফ্রেম আঁকা ──
@@ -400,7 +401,7 @@ const fz = `${WORK}/99-outro.jpg`; fs.writeFileSync(fz, await outroFrame(outroCo
 
 const out = `${WORK}/reel.mp4`;
 const secs = renderVideo(frames, durs, track && track.file, out, items.length, INTRO_SEC);
-const { caption } = buildCaption(items, track, titleIdx);
+const { caption, tgCaption } = buildCaption(items, track, titleIdx);
 console.log(`reel: ${items.length}টি স্লাইড, ${secs.toFixed(1)} সেকেন্ড, মিউজিক: ${track ? track.title : 'নেই'}, ${(fs.statSync(out).size / 1048576).toFixed(1)}MB`);
 console.log('\n--- ক্যাপশন ---\n' + caption);
 
@@ -435,7 +436,7 @@ if (FB_ID) {
 }
 
 if (tgEnabled) { // Telegram channel (ব্যর্থ হলেও বাকি কিছুতে প্রভাব নেই)
-  try { await tgVideo(out, caption, { width: W, height: H }); console.log('Telegram Reel ✓'); }
+  try { await tgVideo(out, tgCaption, { width: W, height: H }); console.log('Telegram Reel ✓'); }
   catch (e) { console.error('Telegram Reel ✗', e.message); }
 }
 
