@@ -7,6 +7,7 @@ import fs from 'fs';
 import path from 'path';
 import { execFileSync, execSync } from 'child_process';
 import sharp from 'sharp';
+import { tgEnabled, tgVideo } from './tg.mjs';
 
 const GRAPH_VER = process.env.GRAPH_VERSION || 'v27.0';
 const GRAPH = `https://graph.facebook.com/${GRAPH_VER}`;
@@ -431,6 +432,11 @@ if (IG_ID) {
 if (FB_ID) {
   try { await postFacebookReel(out, caption); ok = true; console.log('Facebook Reel ✓'); }
   catch (e) { failed = true; console.error('Facebook Reel ✗', e.message); }
+}
+
+if (tgEnabled) { // Telegram channel (ব্যর্থ হলেও বাকি কিছুতে প্রভাব নেই)
+  try { await tgVideo(out, caption, { width: W, height: H }); console.log('Telegram Reel ✓'); }
+  catch (e) { console.error('Telegram Reel ✗', e.message); }
 }
 
 if (ok) { // অন্তত একটিতে গেলে বইগুলো "ব্যবহৃত" তালিকায় ওঠে, আর শেষ চালানোর সময় লেখা হয়
