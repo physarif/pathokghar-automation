@@ -25,7 +25,7 @@ const BG = '#111827';                                                 // ব্�
 const COVER_TOP = 170, COVER_ZONE_H = 1480, COVER_MAX_W = 864;        // কভার এই বক্সে (চওড়া ৮০%) মাঝখানে বসে
 const BAND_H = 180, BAND_PAD = 76;                                    // নিচের পুরো চওড়া ব্যান্ড: উচ্চতা, দুই পাশের ভেতরের ফাঁক (ফ্রেমের একেবারে নিচে বসে)
 const PILL_BG = '#facc15', PILL_FG = '#3b2f00';                       // ব্যান্ডের রঙ ও লেখার রঙ
-const PROG_X = 36, PROG_Y = 54, PROG_H = 9, PROG_GAP = 12; // ওপরের স্টোরি-স্টাইল প্রোগ্রেস বার (ডেমো ১-এর মতো, ৩× স্কেলে)
+const PROG_X = 36, PROG_Y = 30, PROG_H = 9, PROG_GAP = 12; // ওপরের স্টোরি-স্টাইল প্রোগ্রেস বার (ডেমো ১-এর মতো, ৩× স্কেলে)
 const HISTORY_FILE = 'history.json', STATE_FILE = 'reel-state.json';
 const WORK = process.env.REEL_WORK || 'reel-work';
 const VID_DIR = 'video'; // তৈরি ভিডিও এখানে save হয় (dry run-এও)
