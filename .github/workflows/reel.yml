@@ -1,7 +1,7 @@
-name: Reel (every 2 days)
+name: Reel FB/IG
 on:
   schedule:
-    - cron: '30 15 * * *'   # প্রতিদিন বাংলাদেশ রাত ৯:৩০ (৯টার ছবির পোস্টের পরে); ৮টি নতুন ছবি জমলে তবেই reel হয়, অর্থাৎ ২ দিন পর পর
+    - cron: '30 15 * * *'   # প্রতিদিন বাংলাদেশ রাত ৯:৩০ চলে; কিন্তু শেষ reel-এর ৪৪ ঘণ্টার মধ্যে হলে reel.mjs নিজেই থেমে যায়, অর্থাৎ ২ দিন পর পর reel
   workflow_dispatch:
     inputs:
       dry_run:
@@ -9,7 +9,7 @@ on:
         type: boolean
         default: true
       force:
-        description: 'ছবি ৮টির কম (৩টি পর্যন্ত) হলেও reel বানান'
+        description: 'শেষ reel-এর ২ দিন না পেরোলেও এখনই reel বানান'
         type: boolean
         default: false
 permissions:
