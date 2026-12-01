@@ -1,4 +1,5 @@
 // reel.mjs — গত ২ দিনে পোস্ট হওয়া বইগুলো (সর্বোচ্চ ৮টি) জুড়ে ৯:১৬ slide-video (Reel) বানিয়ে Instagram ও Facebook Page-এ পোস্ট
+// শুরুতে ৩ সেকেন্ডের intro: তিন কভারের পাখা + ক্যাপশনের শিরোনামই দুই লাইনে (প্রথম লাইন সাদা, দ্বিতীয় হলুদ) + নিচে পাঠক ঘর ও লিংক
 // প্রতি স্লাইড: গাঢ় নীল ব্যাকগ্রাউন্ডে মাঝখানে আসল কভার, নিচে মাঝখানে হলুদ পিলের ভেতর pathokghar.com (ওপরে কোনো ব্র্যান্ড নেই)। history.json-এ cover না থাকলে পুরনো ছবি-স্লাইডে ফিরে যায়
 // ছবি আসে images/ ফোল্ডার ও history.json থেকে (post.mjs লিখে রাখে); মিউজিক আসে music/ ফোল্ডার থেকে (fetch-music workflow একবার চালিয়ে)
 // চলে প্রতিদিন; ৮টি নতুন ছবি জমলেই reel হয় (অর্থাৎ ২ দিন পর পর)। FORCE=1 দিলে ৩টি হলেই হয়
@@ -19,7 +20,7 @@ const REPO = process.env.GITHUB_REPOSITORY;
 const BRANCH = process.env.GITHUB_REF_NAME || 'main';
 const MAX_SLIDES = 8, NEED = FORCE ? 3 : 8;
 const W = 1080, H = 1920, IMG_W = 1080, IMG_H = 1350, IMG_Y = 380, IMG_PAD = 20; // ছবি প্রায় পুরো চওড়া (১০৪০px), ওপর থেকে ৩৮০px-এ নিচের দিকে
-const SLIDE_SEC = 6, OUTRO_SEC = 5, FADE = 0.25, FPS = 30;
+const INTRO_SEC = 3, SLIDE_SEC = 6, OUTRO_SEC = 5, FADE = 0.25, FPS = 30;
 // স্লাইড লেআউট: মাঝখানে বড় কভার, নিচে মাঝখানে হলুদ লিংক পিল
 const BG = '#111827';                                                 // ব্যাকগ্রাউন্ড (গাঢ় নীল)
 const COVER_TOP = 110, COVER_ZONE_H = 1340, COVER_MAX_W = 880;        // কভার এই বক্সে মাঝখানে বসে
@@ -69,8 +70,11 @@ const FIXED_TAGS = ['#পাঠকঘর', '#pathokghar', '#বাংলাব�
 const TAG_POOL = ['#বইপড়ি', '#bookstagram', '#bengalibooks', '#বইরিভিউ', '#বইয়েরজগৎ', '#bookworm', '#readingtime', '#বাংলাসাহিত্য'];
 const CAP_LIMIT = 1900; // IG সীমা ২২০০; নিরাপদ থাকতে ১৯০০
 
-function buildCaption(items, track, st) {
+function pickTitleIdx(st) {
   let ti; do { ti = Math.floor(Math.random() * TITLES.length); } while (TITLES.length > 1 && ti === st.lastTitle);
+  return ti;
+}
+function buildCaption(items, track, ti) {
   const title = TITLES[ti].replace('{n}', bn(items.length));
   const tags = [...FIXED_TAGS, ...[...TAG_POOL].sort(() => Math.random() - 0.5).slice(0, 4)].join(' ');
   const cta = '📖 সব বই: pathokghar.com (লিংক bio-তে)';
@@ -80,7 +84,7 @@ function buildCaption(items, track, st) {
   // ক্যাপশন বড় হলে তালিকা ছোট করা (শেষ থেকে বাদ)
   while (list.length > 1 && (fixed.length + list.join('\n').length) > CAP_LIMIT) list.pop();
   const caption = [title, '', list.join('\n'), '', cta, '', tags, credit ? '\n' + credit : ''].join('\n').replace(/\n{3,}/g, '\n\n').trim();
-  return { caption, titleIdx: ti };
+  return { caption };
 }
 
 // ── ফ্রেম আঁকা ──
@@ -134,13 +138,57 @@ async function coverSlide(coverBuf) {
 
 // শেষের স্লাইড (ডিজাইন ৩): তিনটি কভার পাখার মতো সাজানো + "আরও বই পড়ুন" + "পাঠক ঘর" + নিচে হলুদ লিংক পিল
 const OUT_COVER_W = 367, OUT_COVER_H = 550, OUT_ANGLE = 9;
-async function fanCover(buf, border) {
+async function fanCover(buf, border, cw = OUT_COVER_W, chh = OUT_COVER_H) {
   const bw = border ? 8 : 0;
-  let img = await sharp(buf).resize(OUT_COVER_W - 2 * bw, OUT_COVER_H - 2 * bw, { fit: 'inside' }).toBuffer();
+  let img = await sharp(buf).resize(cw - 2 * bw, chh - 2 * bw, { fit: 'inside' }).toBuffer();
   if (bw) img = await sharp(img).extend({ top: bw, bottom: bw, left: bw, right: bw, background: '#fff4e0' }).toBuffer();
   const m = await sharp(img).metadata(), w = m.width, h = m.height;
   return { img: await sharp(img).ensureAlpha().composite([{ input: Buffer.from(`<svg width="${w}" height="${h}"><rect width="${w}" height="${h}" rx="12" fill="#fff"/></svg>`), blend: 'dest-in' }]).png().toBuffer(), w, h };
 }
+// intro স্লাইড: ওপরে তিন কভারের পাখা, মাঝখানে ক্যাপশনের শিরোনাম (দুই লাইন, শেষ লাইন হলুদ), নিচে "পাঠক ঘর" ও লিংক
+const INTRO_COVER_W = 330, INTRO_COVER_H = 495, INTRO_FAN_Y = 640;     // পাখার কভারের মাপ, পাখার কেন্দ্রের ওপরের দূরত্ব
+const INTRO_TEXT_Y = 1000, INTRO_MAX_W = 940, INTRO_FONT_MAX = 104, INTRO_FONT_MIN = 60; // শিরোনামের শুরুর উচ্চতা, সর্বোচ্চ চওড়া, ফন্টের সীমা
+const INTRO_BRAND_Y = 1470, INTRO_LINK_Y = 1575;                       // নিচের ব্র্যান্ড ও লিংকের উচ্চতা (ক্যাপশনের UI এড়াতে ওপরে)
+const stripEmoji = (t) => t.replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, '').replace(/\s+/g, ' ').trim();
+function splitTwoLines(text) { // শব্দ ভেঙে দুই লাইন, দৈর্ঘ্য যতটা সম্ভব কাছাকাছি
+  const w = text.split(' ');
+  if (w.length < 2) return [text, ''];
+  let best = 1, bd = Infinity;
+  for (let k = 1; k < w.length; k++) {
+    const d = Math.abs(w.slice(0, k).join(' ').length - w.slice(k).join(' ').length);
+    if (d < bd) { bd = d; best = k; }
+  }
+  return [w.slice(0, best).join(' '), w.slice(best).join(' ')];
+}
+async function introFrame(covers, titleText) {
+  const pool = covers.slice().sort(() => Math.random() - 0.5).slice(0, 3);
+  const cy = INTRO_FAN_Y, A = 9;
+  // [কভার, কেন্দ্র x, কেন্দ্র y, কোণ, বর্ডার]: আগে পেছনের দুটি, শেষে সামনের মাঝেরটি
+  const slots = pool.length >= 3 ? [[pool[0], 0.35, cy + 25, -A, 0], [pool[1], 0.65, cy + 25, A, 0], [pool[2], 0.5, cy, 0, 1]]
+    : pool.length === 2 ? [[pool[0], 0.4, cy + 20, -A, 0], [pool[1], 0.5, cy, 0, 1]] : pool.length === 1 ? [[pool[0], 0.5, cy, 0, 1]] : [];
+  const layers = [];
+  for (const [buf, cx, y, ang, border] of slots) {
+    const c = await fanCover(buf, border, INTRO_COVER_W, INTRO_COVER_H);
+    const r = await sharp(c.img).rotate(ang, { background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer({ resolveWithObject: true });
+    layers.push({ input: r.data, left: Math.round(W * cx - r.info.width / 2), top: Math.round(y - r.info.height / 2) });
+  }
+  const [l1, l2] = splitTwoLines(stripEmoji(titleText));
+  let size = INTRO_FONT_MAX, a, b;
+  for (;;) { // দুই লাইনই চওড়ায় ঢুকলে থামে
+    a = await T(l1, { font: `${F_BOLD} ${size}`, color: '#ffffff', width: 2400, wrap: 'none' });
+    b = l2 ? await T(l2, { font: `${F_BOLD} ${size}`, color: '#facc15', width: 2400, wrap: 'none' }) : null;
+    if (Math.max(a.w, b ? b.w : 0) <= INTRO_MAX_W || size <= INTRO_FONT_MIN) break;
+    size -= 4;
+  }
+  const gap = Math.round(size * 0.3);
+  const brand = await T('পাঠক ঘর', { font: `${F_BOLD} 68`, color: '#facc15', width: 900, align: 'centre', wrap: 'none' });
+  const link = await T('pathokghar.com', { font: `${F_LATIN} 38`, color: '#94a3b8', width: 700, wrap: 'none' });
+  const comp = [...layers, centered(a, INTRO_TEXT_Y)];
+  if (b) comp.push(centered(b, INTRO_TEXT_Y + a.h + gap));
+  comp.push(centered(brand, INTRO_BRAND_Y), centered(link, INTRO_LINK_Y));
+  return sharp({ create: { width: W, height: H, channels: 3, background: BG } }).composite(comp).jpeg({ quality: 92 }).toBuffer();
+}
+
 async function outroFrame(covers) {
   if (!covers.length) return outroFrameLegacy();
   const pool = covers.slice().sort(() => Math.random() - 0.5).slice(0, 3);
@@ -175,7 +223,7 @@ async function outroFrameLegacy() {
 }
 
 // ── ffmpeg: ফ্রেমগুলো crossfade করে জোড়া (zoom নেই), ওপরে স্টোরি-স্টাইল প্রোগ্রেস বার, সঙ্গে মিউজিক ──
-function renderVideo(frames, durs, music, out, nSlides) {
+function renderVideo(frames, durs, music, out, nSlides, introSec = 0) {
   const args = ['-y', '-v', 'error'];
   frames.forEach((f, i) => { if (f.list) args.push('-f', 'concat', '-safe', '0', '-i', f.list); else args.push('-framerate', String(FPS), '-loop', '1', '-t', String(durs[i] + 0.5), '-i', f); });
   const total = durs.reduce((a, b) => a + b, 0) - FADE * (durs.length - 1);
@@ -190,11 +238,11 @@ function renderVideo(frames, durs, music, out, nSlides) {
     last = `x${i}`; acc = acc + durs[i] - FADE;
   }
   // প্রোগ্রেস বার: প্রতিটি স্লাইডের জন্য একটি অংশ; আগে ঝাপসা সাদা ট্র্যাক, তারপর সাদা ভরাট বাড়তে থাকে; শেষের স্লাইডে বার থাকে না
-  const step = SLIDE_SEC - FADE, end = (nSlides * step).toFixed(3);
+  const step = SLIDE_SEC - FADE, off0 = introSec ? introSec - FADE : 0, end = (off0 + nSlides * step).toFixed(3);
   const SW = Math.floor((W - PROG_X * 2 - PROG_GAP * (nSlides - 1)) / nSlides);
   for (let i = 0; i < nSlides; i++) {
-    const x = PROG_X + i * (SW + PROG_GAP), st = (i * step).toFixed(3);
-    f.push(`[${last}]drawbox=x=${x}:y=${PROG_Y}:w=${SW}:h=${PROG_H}:color=white@0.3:t=fill:enable='lt(t,${end})'[d${i}]`);
+    const x = PROG_X + i * (SW + PROG_GAP), st = (off0 + i * step).toFixed(3);
+    f.push(`[${last}]drawbox=x=${x}:y=${PROG_Y}:w=${SW}:h=${PROG_H}:color=white@0.3:t=fill:enable='between(t,${off0.toFixed(3)},${end})'[d${i}]`);
     f.push(`color=c=white:s=2x${PROG_H}:r=${FPS}:d=${(total + 1).toFixed(2)}[c${i}]`);
     f.push(`[c${i}]scale=w='max(2,2*trunc(${SW}*min(1,max(0,(t-${st})/${step}))/2))':h=${PROG_H}:eval=frame[p${i}]`);
     f.push(`[d${i}][p${i}]overlay=x=${x}:y=${PROG_Y}:enable='between(t,${st},${end})':eof_action=pass[o${i}]`);
@@ -309,6 +357,7 @@ const credits = readJson('music/credits.json', []).filter((c) => fs.existsSync(c
 const st = readJson(STATE_FILE, { lastTitle: -1, lastTrack: '' });
 const pool = credits.filter((c) => c.file !== st.lastTrack);
 const track = credits.length ? pick(pool.length ? pool : credits) : null;
+const titleIdx = pickTitleIdx(st); // ক্যাপশন ও intro একই শিরোনাম পায়
 if (!track) console.log('⚠ music/ ফোল্ডারে ট্র্যাক নেই — reel নিঃশব্দ হবে (আগে Fetch Music workflow চালান)');
 
 fs.rmSync(WORK, { recursive: true, force: true });
@@ -330,11 +379,14 @@ for (let i = 0; i < items.length; i++) {
   }
   durs.push(SLIDE_SEC);
 }
+{ // intro শুরুতে বসে
+  const fi = `${WORK}/00-intro.jpg`; fs.writeFileSync(fi, await introFrame(outroCovers, TITLES[titleIdx].replace('{n}', bn(items.length)))); frames.unshift(fi); durs.unshift(INTRO_SEC);
+}
 const fz = `${WORK}/99-outro.jpg`; fs.writeFileSync(fz, await outroFrame(outroCovers)); frames.push(fz); durs.push(OUTRO_SEC);
 
 const out = `${WORK}/reel.mp4`;
-const secs = renderVideo(frames, durs, track && track.file, out, items.length);
-const { caption, titleIdx } = buildCaption(items, track, st);
+const secs = renderVideo(frames, durs, track && track.file, out, items.length, INTRO_SEC);
+const { caption } = buildCaption(items, track, titleIdx);
 console.log(`reel: ${items.length}টি স্লাইড, ${secs.toFixed(1)} সেকেন্ড, মিউজিক: ${track ? track.title : 'নেই'}, ${(fs.statSync(out).size / 1048576).toFixed(1)}MB`);
 console.log('\n--- ক্যাপশন ---\n' + caption);
 
