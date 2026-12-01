@@ -338,18 +338,19 @@ const { caption, titleIdx } = buildCaption(items, track, st);
 console.log(`reel: ${items.length}টি স্লাইড, ${secs.toFixed(1)} সেকেন্ড, মিউজিক: ${track ? track.title : 'নেই'}, ${(fs.statSync(out).size / 1048576).toFixed(1)}MB`);
 console.log('\n--- ক্যাপশন ---\n' + caption);
 
-// ভিডিও repo-র video/ ফোল্ডারে commit → Instagram-এর পাবলিক raw URL-এর জন্যও লাগে। dry run-এ একটি ফাইলই (reel-preview.mp4) প্রতিবার বদলায়
+// ভিডিও repo-র video/ ফোল্ডারে commit → Instagram-এর পাবলিক raw URL-এর জন্যও লাগে। প্রতিটি ভিডিও আলাদা নামে থেকে যায় (পোস্ট: reel-<সময়>.mp4, dry run: reel-preview-<সময়>.mp4), কিছু মোছা হয় না
 sh('git config user.name "github-actions"'); sh('git config user.email "actions@github.com"');
 fs.mkdirSync(VID_DIR, { recursive: true });
+const stamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '').replace(/^(\d{8})(\d{6})$/, '$1-$2'); // যেমন 20261201-213045: প্রতিটি ভিডিওর নাম আলাদা
 if (DRY_RUN) {
-  fs.copyFileSync(out, `${VID_DIR}/reel-preview.mp4`);
-  sh(`git add ${VID_DIR}/reel-preview.mp4`);
-  if (hasStaged()) { sh('git commit -m "reel preview (dry run)"'); push(); }
-  console.log(`\n${VID_DIR}/reel-preview.mp4 repo-তে save হয়েছে (পোস্ট হয়নি, history.json বদলায়নি)`);
+  const pv = `${VID_DIR}/reel-preview-${stamp}.mp4`;
+  fs.copyFileSync(out, pv);
+  sh(`git add ${pv}`);
+  if (hasStaged()) { sh(`git commit -m "reel preview (dry run): ${stamp}"`); push(); }
+  console.log(`\n${pv} repo-তে save হয়েছে (পোস্ট হয়নি, history.json বদলায়নি)`);
   process.exit(0);
 }
 
-const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
 const vidPath = `${VID_DIR}/reel-${stamp}.mp4`;
 fs.copyFileSync(out, vidPath);
 sh(`git add ${vidPath}`); sh(`git commit -m "reel: ${stamp}"`); push();
@@ -372,11 +373,6 @@ if (ok) { // অন্তত একটিতে গেলে ছবিগুল�
   fs.writeFileSync(HISTORY_FILE, JSON.stringify(history.map((h) => (used.has(h.img) ? { ...h, reeled: true } : h)), null, 2));
   fs.writeFileSync(STATE_FILE, JSON.stringify({ lastTitle: titleIdx, lastTrack: track ? track.file : '' }, null, 2));
   sh(`git add ${HISTORY_FILE} ${STATE_FILE}`);
-  // repo হালকা রাখতে এই reel বাদে বাকি পুরনো ভিডিও মুছে ফেলা
-  for (const dir of [VID_DIR, 'reels']) {
-    if (!fs.existsSync(dir)) continue;
-    for (const f of fs.readdirSync(dir)) if (`${dir}/${f}` !== vidPath && /^reel-\d+\.mp4$/.test(f)) sh(`git rm -q -f "${dir}/${f}"`);
-  }
   if (hasStaged()) { sh('git commit -m "update reel state"'); push(); }
 }
 if (failed) process.exit(1);
