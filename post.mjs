@@ -21,6 +21,7 @@ const W = 1080, H = 1350;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sh = (cmd) => execSync(cmd, { stdio: 'inherit' });
+const push = () => { sh('git pull --rebase --autostash origin ' + BRANCH); sh('git push origin HEAD:' + BRANCH); };
 const hasStaged = () => { try { execSync('git diff --cached --quiet'); return false; } catch { return true; } };
 
 // ── feed পার্স ──
@@ -298,7 +299,7 @@ if (DRY_RUN) {
   sh('git config user.name "github-actions"');
   sh('git config user.email "actions@github.com"');
   sh('git add images/preview.jpg');
-  if (hasStaged()) { sh('git commit -m "preview image (dry run)"'); sh('git push'); }
+  if (hasStaged()) { sh('git commit -m "preview image (dry run)"'); push(); }
   console.log('\nimages/preview.jpg repo-তে save হয়েছে (পোস্ট হয়নি, posted.json বদলায়নি)');
   process.exit(0);
 }
@@ -313,7 +314,7 @@ sh('git config user.name "github-actions"');
 sh('git config user.email "actions@github.com"');
 sh(`git add ${imgPath}`);
 sh(`git commit -m "image: ${hash}-${stamp}"`);
-sh('git push');
+push();
 const imageUrl = `https://raw.githubusercontent.com/${REPO}/${BRANCH}/${imgPath}`;
 await waitPublic(imageUrl);
 
@@ -342,6 +343,6 @@ if (anyOk) {
   fs.writeFileSync('history.json', JSON.stringify(history.slice(-200), null, 2));
   sh('git add history.json');
 }
-if (hasStaged()) { sh('git commit -m "update posted.json"'); sh('git push'); }
+if (hasStaged()) { sh('git commit -m "update posted.json"'); push(); }
 
 if (failed) process.exit(1); // যেটা ব্যর্থ, পরের রানে ওই বইয়েই আবার চেষ্টা হবে
