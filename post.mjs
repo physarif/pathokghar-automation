@@ -193,6 +193,23 @@ async function buildImage(url, linkText, descText) {
   return sharp(bg).composite(layers).jpeg({ quality: 90 }).toBuffer();
 }
 
+// ── Story ছবি: ১০৮০×১৯২০ (৯:১৬) — পোস্টের ছবিটাই মাঝখানে, চারপাশে তারই ঝাপসা ব্যাকগ্রাউন্ড ──
+// Instagram/Facebook story-তে ওপরে ~২৫০px ও নিচে ~২৫০–৩৪০px UI ঢাকে; ৪:৫ ছবি মাঝে বসালে ওপরে-নিচে ২৮৫px ফাঁকা থাকে, তাই কিছু কাটা পড়ে না
+const SW = 1080, SH = 1920, S_R = 36;
+async function buildStoryImage(postBuf) {
+  const bg = await sharp(postBuf).resize(SW, SH, { fit: 'cover' }).blur(50).modulate({ brightness: 0.75, saturation: 1.1 }).toBuffer();
+  const top = Math.round((SH - H) / 2);
+  const rounded = await sharp(postBuf).ensureAlpha()
+    .composite([{ input: Buffer.from(`<svg width="${W}" height="${H}"><rect width="${W}" height="${H}" rx="${S_R}" fill="#fff"/></svg>`), blend: 'dest-in' }])
+    .png().toBuffer();
+  // শ্যাডো পুরো ক্যানভাসের মাপে (softShadow-এর ছবি ১০৮০-এর চেয়ে চওড়া হয়ে composite-এ ব্যর্থ হতো)
+  const shadow = await sharp(Buffer.from(`<svg width="${SW}" height="${SH}"><rect x="0" y="${top + 18}" width="${W}" height="${H}" rx="${S_R}" fill="rgba(0,0,0,0.45)"/></svg>`)).blur(30).png().toBuffer();
+  return sharp(bg).composite([
+    { input: shadow, left: 0, top: 0 },
+    { input: rounded, left: 0, top },
+  ]).jpeg({ quality: 90 }).toBuffer();
+}
+
 // "বইয়ের নাম – লেখক" থেকে হ্যাশট্যাগ (স্পেস → _, চিহ্ন বাদ, বন্ধনীর অংশ বাদ)
 const tagify = (s) => s.replace(/[^\p{L}\p{M}\p{N}\u200c\u200d\s]/gu, ' ').trim().split(/\s+/).filter(Boolean).join('_');
 function bookTags(title) {
@@ -290,15 +307,18 @@ const fbMessage = [book.title, desc, book.link, hashtags].filter(Boolean).join('
 const tgCaption = [book.title, desc, book.link].filter(Boolean).join('\n\n'); // Telegram: হ্যাশট্যাগ ছাড়া
 const shortLink = book.link.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
 const image = await buildImage(book.image, shortLink, desc);
+const storyImage = await buildStoryImage(image);
 
 if (DRY_RUN) {
   fs.writeFileSync('preview.jpg', image); // workflow-এর Artifacts-এর জন্য
   fs.mkdirSync('images', { recursive: true });
   fs.writeFileSync('images/preview.jpg', image); // repo-তেও থাকবে (প্রতিবার dry run-এ বদলাবে)
+  fs.writeFileSync('preview-story.jpg', storyImage);
+  fs.writeFileSync('images/preview-story.jpg', storyImage);
   console.log('--- Instagram ক্যাপশন ---\n' + igCaption + '\n\n--- Facebook পোস্ট ---\n' + fbMessage);
   sh('git config user.name "github-actions"');
   sh('git config user.email "actions@github.com"');
-  sh('git add images/preview.jpg');
+  sh('git add images/preview.jpg images/preview-story.jpg');
   if (hasStaged()) { sh('git commit -m "preview image (dry run)"'); push(); }
   console.log('\nimages/preview.jpg repo-তে save হয়েছে (পোস্ট হয়নি, posted.json বদলায়নি)');
   process.exit(0);
@@ -310,21 +330,25 @@ const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
 const imgPath = `images/${hash}-${stamp}.jpg`;
 fs.mkdirSync('images', { recursive: true });
 fs.writeFileSync(imgPath, image);
+const storyPath = `images/story-${hash}-${stamp}.jpg`;
+fs.writeFileSync(storyPath, storyImage);
 sh('git config user.name "github-actions"');
 sh('git config user.email "actions@github.com"');
-sh(`git add ${imgPath}`);
+sh(`git add ${imgPath} ${storyPath}`);
 sh(`git commit -m "image: ${hash}-${stamp}"`);
 push();
 const imageUrl = `https://raw.githubusercontent.com/${REPO}/${BRANCH}/${imgPath}`;
 await waitPublic(imageUrl);
+const storyUrl = `https://raw.githubusercontent.com/${REPO}/${BRANCH}/${storyPath}`;
+await waitPublic(storyUrl);
 
 let failed = false, anyOk = false;
 if (IG_ID && !state.ig.includes(book.link)) {
-  try { await postInstagram(imageUrl, igCaption); state.ig.push(book.link); anyOk = true; console.log('Instagram ✓', book.title); await tryStory('Instagram', () => postInstagramStory(imageUrl)); }
+  try { await postInstagram(imageUrl, igCaption); state.ig.push(book.link); anyOk = true; console.log('Instagram ✓', book.title); await tryStory('Instagram', () => postInstagramStory(storyUrl)); }
   catch (e) { failed = true; console.error('Instagram ✗', e.message); }
 }
 if (FB_ID && !state.fb.includes(book.link)) {
-  try { await postFacebook(imageUrl, fbMessage); state.fb.push(book.link); anyOk = true; console.log('Facebook ✓', book.title); await tryStory('Facebook', () => postFacebookStory(imageUrl)); }
+  try { await postFacebook(imageUrl, fbMessage); state.fb.push(book.link); anyOk = true; console.log('Facebook ✓', book.title); await tryStory('Facebook', () => postFacebookStory(storyUrl)); }
   catch (e) { failed = true; console.error('Facebook ✗', e.message); }
 }
 if (tgEnabled && !state.tg.includes(book.link)) { // Telegram channel (ব্যর্থ হলেও বাকি কিছুতে প্রভাব নেই)
