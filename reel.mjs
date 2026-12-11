@@ -1,4 +1,4 @@
-// reel.mjs — সব বইয়ের ভান্ডার (feed) থেকে র‍্যান্ডম ৮টি বই (একবার ব্যবহৃত বই তালিকায় থাকে, সব ফুরোলে নতুন চক্র) জুড়ে ৯:১৬ slide-video (Reel) বানিয়ে Instagram ও Facebook Page-এ পোস্ট
+// reel.mjs — সব বইয়ের ভান্ডার (feed) থেকে র‍্যান্ডম ৬টি বই (একবার ব্যবহৃত বই তালিকায় থাকে, সব ফুরোলে নতুন চক্র) জুড়ে ৯:১৬ slide-video (Reel) বানিয়ে Instagram ও Facebook Page-এ পোস্ট
 // শুরুতে ৩ সেকেন্ডের intro: তিন কভারের পাখা + ক্যাপশনের শিরোনামই দুই লাইনে (প্রথম লাইন সাদা, দ্বিতীয় লাইন হলুদ) + নিচে পাঠক ঘর ও লিংক
 // প্রতি স্লাইড: গাঢ় নীল ব্যাকগ্রাউন্ডে মাঝখানে আসল কভার, নিচে মাঝখানে সাদা pathokghar.com ও তার নিচে হলুদ আন্ডারলাইন (ওপরে কোনো ব্র্যান্ড নেই)। history.json-এ cover না থাকলে পুরনো ছবি-স্লাইডে ফিরে যায়
 // বই ও কভার আসে সাইটের feed/books.xml থেকে; ব্যবহৃত বইয়ের তালিকা ও শেষ চালানোর সময় reel-state.json-এ; মিউজিক আসে music/ ফোল্ডার থেকে (fetch-music workflow একবার চালিয়ে)
@@ -20,6 +20,8 @@ const REPO = process.env.GITHUB_REPOSITORY;
 const BRANCH = process.env.GITHUB_REF_NAME || 'main';
 const MAX_SLIDES = 6, MIN_SLIDES = 3; // সর্বোচ্চ স্লাইড; কমপক্ষে কত বই পেলে reel হবে
 const W = 1080, H = 1920, IMG_W = 1080, IMG_H = 1350, IMG_Y = 380, IMG_PAD = 20; // ছবি প্রায় পুরো চওড়া (১০৪০px), ওপর থেকে ৩৮০px-এ নিচের দিকে
+const CAROUSEL = process.env.CAROUSEL !== '0'; // CAROUSEL=0 দিলে carousel পোস্ট বন্ধ
+const CW = 1080, CH = 1350, CAR_TOP = 70, CAR_ZONE_H = 1040, CAR_MAX_W = 900, CAR_LINK_Y = 1215; // carousel ছবি ৪:৫; কভার বক্সের মাপ ও নিচের লিংকের উচ্চতা
 const INTRO_SEC = 3, SLIDE_SEC = 6, OUTRO_SEC = 5, FADE = 0.25, FPS = 30;
 // স্লাইড লেআউট: মাঝখানে বড় কভার, নিচে মাঝখানে লিংক ও হলুদ আন্ডারলাইন
 // ── রঙের কম্বিনেশন: প্রতিটি reel-এ ৮টির একটি এলোমেলোভাবে বাছা হয় ──
@@ -236,6 +238,25 @@ async function outroFrameLegacy() {
   return sharp(bg).composite([centered(a, y), centered(b, y + a.h + 24), centered(c, y + a.h + b.h + 48)]).jpeg({ quality: 92 }).toBuffer();
 }
 
+// ── Carousel ছবি: ১০৮০×১৩৫০ (৪:৫) — একই কভারের ঝাপসা বড় সংস্করণ ব্যাকগ্রাউন্ড, মাঝখানে মূল কভার, নিচে লিংক ও আন্ডারলাইন ──
+async function carouselSlide(srcBuf) {
+  const bg = await sharp(srcBuf).resize(CW, CH, { fit: 'cover' }).blur(50).modulate({ brightness: 0.7, saturation: 1.1 }).toBuffer();
+  const fg = await sharp(srcBuf).resize(CAR_MAX_W, CAR_ZONE_H, { fit: 'inside' }).ensureAlpha().toBuffer({ resolveWithObject: true });
+  const cw = fg.info.width, ch = fg.info.height, RX = 14;
+  const rounded = await sharp(fg.data).composite([{ input: Buffer.from(`<svg width="${cw}" height="${ch}"><rect width="${cw}" height="${ch}" rx="${RX}" fill="#fff"/></svg>`), blend: 'dest-in' }]).png().toBuffer();
+  const left = Math.round((CW - cw) / 2), top = CAR_TOP + Math.round((CAR_ZONE_H - ch) / 2);
+  const shadow = await sharp(Buffer.from(`<svg width="${CW}" height="${CH}"><rect x="${left}" y="${top + 30}" width="${cw}" height="${ch}" rx="${RX}" fill="rgba(0,0,0,0.45)"/></svg>`)).blur(36).png().toBuffer();
+  const link = await T('pathokghar.com', { font: `${F_LATIN} 44`, color: LINK_COLOR, width: 700, wrap: 'none' });
+  const ul = Buffer.from(`<svg width="${link.w}" height="${UL_H}"><rect width="${link.w}" height="${UL_H}" rx="${UL_H / 2}" fill="${ACCENT}"/></svg>`);
+  const lx = Math.round((CW - link.w) / 2);
+  return sharp(bg).composite([
+    { input: shadow, left: 0, top: 0 },
+    { input: rounded, left, top },
+    { input: link.input, left: lx, top: CAR_LINK_Y },
+    { input: ul, left: lx, top: CAR_LINK_Y + link.h + UL_GAP },
+  ]).jpeg({ quality: 92 }).toBuffer();
+}
+
 // ── ffmpeg: ফ্রেমগুলো crossfade করে জোড়া (zoom নেই), ওপরে স্টোরি-স্টাইল প্রোগ্রেস বার, সঙ্গে মিউজিক ──
 function renderVideo(frames, durs, music, out, nSlides, introSec = 0) {
   const args = ['-y', '-v', 'error'];
@@ -315,6 +336,40 @@ async function postFacebookReel(file, description) {
   return graph(`${FB_ID}/video_reels`, { upload_phase: 'finish', video_id: st.video_id, video_state: 'PUBLISHED', description });
 }
 
+// Instagram Carousel: প্রতিটি ছবির child container → সব FINISHED হলে CAROUSEL container (ক্যাপশনসহ) → publish
+async function waitIgContainer(id, tries = 12, gap = 5000) {
+  for (let i = 0; i < tries; i++) {
+    const s = await graph(id, { fields: 'status_code,status' }, 'GET');
+    if (s.status_code === 'FINISHED') return;
+    if (s.status_code === 'ERROR' || s.status_code === 'EXPIRED') throw new Error('Instagram carousel প্রসেস ব্যর্থ: ' + (s.status || s.status_code));
+    await sleep(gap);
+  }
+  throw new Error('Instagram carousel প্রসেস শেষ হয়নি (সময় ফুরিয়েছে)');
+}
+async function postInstagramCarousel(urls, caption) {
+  const kids = [];
+  for (const u of urls) kids.push((await graph(`${IG_ID}/media`, { image_url: u, is_carousel_item: 'true' })).id);
+  for (const k of kids) await waitIgContainer(k);
+  const c = await graph(`${IG_ID}/media`, { media_type: 'CAROUSEL', children: kids.join(','), caption });
+  await waitIgContainer(c.id);
+  return graph(`${IG_ID}/media_publish`, { creation_id: c.id });
+}
+
+// Facebook Page: Page-এ carousel নেই, তাই একই ক্যাপশনে একাধিক ছবির (multi-photo) পোস্ট — আগে unpublished ছবি আপলোড, তারপর /feed-এ attached_media
+async function postFacebookCarousel(urls, message) {
+  const ids = [];
+  for (const u of urls) ids.push((await graph(`${FB_ID}/photos`, { url: u, published: 'false' })).id);
+  const params = { message };
+  ids.forEach((id, i) => { params[`attached_media[${i}]`] = JSON.stringify({ media_fbid: id }); });
+  return graph(`${FB_ID}/feed`, params);
+}
+
+// carousel ব্যর্থ হলেও reel, state ও exit code প্রভাবিত হয় না
+async function tryCarousel(name, urls, fn) {
+  try { await Promise.all(urls.map(waitPublic)); await fn(); console.log(`${name} Carousel ✓`); }
+  catch (e) { console.error(`${name} Carousel ✗ (reel হয়ে গেছে):`, e.message); }
+}
+
 // ── dry-run: সাইটের feed থেকে র‍্যান্ডম ৮টি বই (কভার ডাউনলোড হওয়া বই নিয়ে) ──
 const FEED_URL = process.env.BOOKS_FEED_URL || 'https://pathokghar.com/feed/books.xml';
 const unescapeXml = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
@@ -374,6 +429,7 @@ fs.rmSync(WORK, { recursive: true, force: true });
 fs.mkdirSync(WORK, { recursive: true });
 const frames = [], durs = [];
 const outroCovers = [];
+const carSrcs = []; // carousel-এর জন্য প্রতিটি বইয়ের ছবি (reel-এর স্লাইডের সমান সংখ্যা)
 for (let i = 0; i < items.length; i++) {
   const nn = String(i + 1).padStart(2, '0'), it = items[i];
   const why = it.coverBuf ? '' : !it.cover ? 'history.json-এ cover নেই' : '';
@@ -387,6 +443,7 @@ for (let i = 0; i < items.length; i++) {
     const f = `${WORK}/${nn}-slide.jpg`;
     fs.writeFileSync(f, await slideFrame(it.img)); frames.push(f);
   }
+  carSrcs.push(coverBuf || fs.readFileSync(it.img));
   durs.push(SLIDE_SEC);
 }
 { // intro শুরুতে বসে
@@ -400,6 +457,14 @@ const { caption, tgCaption } = buildCaption(items, track, titleIdx);
 console.log(`reel: ${items.length}টি স্লাইড, ${secs.toFixed(1)} সেকেন্ড, মিউজিক: ${track ? track.title : 'নেই'}, ${(fs.statSync(out).size / 1048576).toFixed(1)}MB`);
 console.log('\n--- ক্যাপশন ---\n' + caption);
 
+// carousel ছবি বানানো (ব্যর্থ হলেও reel চলবে)
+const CAR_DIR = 'carousel';
+let carFiles = [];
+if (CAROUSEL) {
+  try { for (const b of carSrcs) carFiles.push(await carouselSlide(b)); console.log(`carousel: ${carFiles.length}টি ছবি (১০৮০×১৩৫০)`); }
+  catch (e) { carFiles = []; console.error('⚠ carousel ছবি বানানো যায়নি, শুধু reel হবে:', e.message); }
+}
+
 // ভিডিও repo-র video/ ফোল্ডারে commit → Instagram-এর পাবলিক raw URL-এর জন্যও লাগে। প্রতিটি ভিডিও আলাদা নামে থেকে যায় (পোস্ট: reel-<সময়>.mp4, dry run: reel-preview-<সময়>.mp4), কিছু মোছা হয় না
 sh('git config user.name "github-actions"'); sh('git config user.email "actions@github.com"');
 fs.mkdirSync(VID_DIR, { recursive: true });
@@ -408,6 +473,10 @@ if (DRY_RUN) {
   const pv = `${VID_DIR}/reel-preview-${stamp}.mp4`;
   fs.copyFileSync(out, pv);
   sh(`git add ${pv}`);
+  if (carFiles.length) { // carousel-এর নমুনাও save হয় (পোস্ট হয় না)
+    fs.mkdirSync(CAR_DIR, { recursive: true });
+    carFiles.forEach((b, i) => { const f = `${CAR_DIR}/preview-${stamp}-${String(i + 1).padStart(2, '0')}.jpg`; fs.writeFileSync(f, b); sh(`git add ${f}`); });
+  }
   if (hasStaged()) { sh(`git commit -m "reel preview (dry run): ${stamp}"`); push(); }
   console.log(`\n${pv} repo-তে save হয়েছে (পোস্ট হয়নি, history.json বদলায়নি)`);
   process.exit(0);
@@ -415,19 +484,29 @@ if (DRY_RUN) {
 
 const vidPath = `${VID_DIR}/reel-${stamp}.mp4`;
 fs.copyFileSync(out, vidPath);
-sh(`git add ${vidPath}`); sh(`git commit -m "reel: ${stamp}"`); push();
+sh(`git add ${vidPath}`);
+const carPaths = carFiles.map((_, i) => `${CAR_DIR}/${stamp}-${String(i + 1).padStart(2, '0')}.jpg`);
+if (carPaths.length) { fs.mkdirSync(CAR_DIR, { recursive: true }); carPaths.forEach((f, i) => { fs.writeFileSync(f, carFiles[i]); sh(`git add ${f}`); }); }
+sh(`git commit -m "reel: ${stamp}"`); push();
 
-let ok = false, failed = false;
+let ok = false, failed = false, igOk = false, fbOk = false;
 if (IG_ID) {
   try {
     const url = `https://raw.githubusercontent.com/${REPO}/${BRANCH}/${vidPath}`;
     await waitPublic(url);
-    await postInstagramReel(url, caption); ok = true; console.log('Instagram Reel ✓');
+    await postInstagramReel(url, caption); ok = true; igOk = true; console.log('Instagram Reel ✓');
   } catch (e) { failed = true; console.error('Instagram Reel ✗', e.message); }
 }
 if (FB_ID) {
-  try { await postFacebookReel(out, caption); ok = true; console.log('Facebook Reel ✓'); }
+  try { await postFacebookReel(out, caption); ok = true; fbOk = true; console.log('Facebook Reel ✓'); }
   catch (e) { failed = true; console.error('Facebook Reel ✗', e.message); }
+}
+
+// reel যে প্ল্যাটফর্মে গেছে সেখানেই একই ক্যাপশনে carousel (ব্যর্থ হলেও বাকি কিছুতে প্রভাব নেই)
+if (carPaths.length >= 2) {
+  const carUrls = carPaths.map((f) => `https://raw.githubusercontent.com/${REPO}/${BRANCH}/${f}`);
+  if (IG_ID && igOk) await tryCarousel('Instagram', carUrls, () => postInstagramCarousel(carUrls, caption));
+  if (FB_ID && fbOk) await tryCarousel('Facebook', carUrls, () => postFacebookCarousel(carUrls, caption));
 }
 
 if (tgEnabled) { // Telegram channel (ব্যর্থ হলেও বাকি কিছুতে প্রভাব নেই)
